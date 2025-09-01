@@ -1,0 +1,51 @@
+{
+  "name": "electron-react-desktop-framework",
+  "version": "1.0.0",
+  "description": "基于 Electron + React 的桌面应用框架",
+  "author": "YourName",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "postinstall": "electron-builder install-app-deps",
+    "dev": "concurrently \"npm run dev:react\" \"npm run dev:electron\"",
+    "dev:react": "cd client && npm run dev",
+    "dev:electron": "wait-on tcp:5173 && electron .",
+    "build": "npm run build:react && electron-builder",
+    "build:react": "cd client && npm run build"
+  },
+  "build": {
+    "appId": "com.framework.desktop",
+    "productName": "ElectronReactFramework",
+    "files": [
+      "client/dist/**/*",
+      "main.js",
+      "preload.js"
+    ],
+    "directories": {
+      "output": "dist_electron"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "electron": "^29.3.1",
+    "electron-builder": "^24.13.1",
+    "wait-on": "^7.0.1"
+  },
+  "dependencies": {
+    "dayjs": "^1.11.13",
+    "xlsx": "^0.18.5"
+  }
+}
