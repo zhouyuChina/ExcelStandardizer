@@ -2,12 +2,96 @@
 // 负责处理Excel中各种字段的标准化和转换
 
 const { convertPinyinToTraditionalChinese } = require('./pinyinConverter');
+const { parsePhoneNumber, isValidPhoneNumber, getCountries, getCountryCallingCode } = require('libphonenumber-js');
 
 /**
- * 获取国家名称
- * @param {string} code 国家代码
- * @returns {string} 国家名称
+ * 将我们的国家代码映射到 libphonenumber-js 的 ISO 国家代码
+ * @param {string} ourCountryCode 我们使用的国家代码
+ * @returns {string} libphonenumber-js 的 ISO 国家代码
  */
+function mapToISOCountryCode(ourCountryCode) {
+  const countryMapping = {
+    'US': 'US',
+    'CA': 'CA', 
+    'UK': 'GB', // 英国在 ISO 中是 GB
+    'MY': 'MY',
+    'HK': 'HK',
+    'AU': 'AU',
+    'JP': 'JP'
+  };
+  return countryMapping[ourCountryCode] || ourCountryCode;
+}
+
+/**
+ * 使用 libphonenumber-js 验证电话号码格式
+ * @param {string} phoneNumber 电话号码
+ * @param {string} countryCode 国家代码
+ * @returns {Object} 验证结果
+ */
+function validatePhoneFormat(phoneNumber, countryCode) {
+  // 检查空值和无效类型
+  if (phoneNumber === null || phoneNumber === undefined || phoneNumber === '') {
+    return { valid: false, reason: '电话号码为空' };
+  }
+  
+  // 支持数字和字符串类型
+  let phoneStr;
+  if (typeof phoneNumber === 'number') {
+    phoneStr = phoneNumber.toString();
+  } else if (typeof phoneNumber === 'string') {
+    phoneStr = phoneNumber;
+  } else {
+    return { valid: false, reason: '电话号码类型无效' };
+  }
+  
+  try {
+    // 清理电话号码
+    const cleanPhone = phoneStr.trim();
+    
+    // 直接使用 libphonenumber-js 验证电话号码
+    // 如果电话号码包含国家码，不需要指定默认国家
+    // 如果不包含国家码，使用 ISO 国家码作为默认值
+    const isoCountryCode = mapToISOCountryCode(countryCode);
+    const isValid = isValidPhoneNumber(cleanPhone, cleanPhone.startsWith('+') ? undefined : isoCountryCode);
+    
+    if (!isValid) {
+      return {
+        valid: false,
+        reason: '电话号码格式无效',
+        hasCountryCode: cleanPhone.startsWith('+'),
+        cleanedPhone: cleanPhone,
+        originalValue: phoneNumber,
+        originalType: typeof phoneNumber
+      };
+    }
+    
+    // 解析电话号码获取详细信息
+    const parsedPhone = parsePhoneNumber(cleanPhone, cleanPhone.startsWith('+') ? undefined : isoCountryCode);
+    
+    return {
+      valid: true,
+      reason: `格式正确${cleanPhone.startsWith('+') ? '（国际格式）' : '（本地格式）'}`,
+      hasCountryCode: cleanPhone.startsWith('+'),
+      cleanedPhone: cleanPhone,
+      phoneType: parsedPhone ? parsedPhone.getType() : null,
+      nationalNumber: parsedPhone ? parsedPhone.nationalNumber : null,
+      countryCallingCode: parsedPhone ? parsedPhone.countryCallingCode : null,
+      country: parsedPhone ? parsedPhone.country : null,
+      originalValue: phoneNumber,
+      originalType: typeof phoneNumber
+    };
+    
+  } catch (error) {
+    return {
+      valid: false,
+      reason: `电话号码解析错误: ${error.message}`,
+      hasCountryCode: phoneStr.trim().startsWith('+'),
+      cleanedPhone: phoneStr.trim(),
+      originalValue: phoneNumber,
+      originalType: typeof phoneNumber
+    };
+  }
+}
 function getCountryName(code) {
   const countries = {
     'US': '美国',
@@ -39,8 +123,8 @@ function findMatchingColumn(targetColumn, headers) {
   const columnMappings = {
     '英文全名': ['英文全名', '英文姓名', 'English Name', 'Full Name', 'Name', 'english name', 'full name', 'name', 'First Name', 'Last Name', 'FirstName', 'LastName'],
     '中文全名': ['中文全名', '中文姓名', '姓名', '中文名', 'Chinese Name', 'chinese name'],
-    '電話': ['電話', '电话', '手機', '手机', 'Phone', 'Mobile', 'phone', 'mobile', 'Tel', 'tel'],
-    '電話(含國碼)': ['電話(含國碼)', '电话(含国码)', '國際電話', '国际电话', 'International Phone', 'Phone with Country Code'],
+    '電話': ['電話', '电话', '手機', '手机', 'Phone', 'Mobile', 'phone', 'mobile', 'Tel', 'tel', 'Telephone', 'telephone', 'Phone Number', 'phone number', 'Mobile Number', 'mobile number', '手机号', '手機號', '电话号码', '電話號碼'],
+    '電話(含國碼)': ['電話(含國碼)', '电话(含国码)', '國際電話', '国际电话', 'International Phone', 'Phone with Country Code', 'international phone', 'phone with country code', 'Full Phone', 'full phone', 'Complete Phone', 'complete phone'],
     '電子信箱': ['電子信箱', '电子信箱', '郵箱', '邮箱', 'Email', 'E-mail', 'email', 'e-mail'],
     '地址': ['地址', 'Address', 'address'],
     '城市': ['城市', 'City', 'city'],
@@ -66,29 +150,16 @@ function findMatchingColumn(targetColumn, headers) {
   // 精确匹配：只进行完全匹配，不使用模糊匹配
   const mappings = columnMappings[targetColumn] || [targetColumn];
   
-  // 添加调试信息
-  if (targetColumn === '英文全名') {
-    console.log(`正在匹配英文全名列，原始表头:`, headers);
-    console.log(`映射规则:`, mappings);
-  }
-  
   for (let i = 0; i < headers.length; i++) {
     if (headers[i] && typeof headers[i] === 'string') {
       const header = headers[i].trim();
       for (const mapping of mappings) {
         // 只进行精确匹配（不区分大小写）
         if (header.toLowerCase() === mapping.toLowerCase()) {
-          if (targetColumn === '英文全名') {
-            console.log(`英文全名匹配成功: "${header}" -> 列索引 ${i}`);
-          }
           return i;
         }
       }
     }
-  }
-  
-  if (targetColumn === '英文全名') {
-    console.log(`英文全名匹配失败，未找到匹配的列`);
   }
   
   return -1;
@@ -101,10 +172,17 @@ function findMatchingColumn(targetColumn, headers) {
  * @param {Array} row 行数据
  * @param {Array} originalHeaders 原始表头
  * @param {Object} columnMapping 列映射
+ * @param {string} countryCode 国家代码（用于电话号码处理）
  * @returns {any} 处理后的值
  */
-function processSpecialFields(columnName, value, row, originalHeaders, columnMapping) {
-  if (!value || value === '') return value;
+function processSpecialFields(columnName, value, row, originalHeaders, columnMapping, countryCode = 'US') {
+  if (!value || value === '') {
+    // 对于电话相关列，即使原始值为空，也要尝试从其他电话列获取数据
+    if (columnName === '電話' || columnName === '電話(含國碼)' || columnName === '前六碼') {
+      return processPhoneFields(columnName, value, row, originalHeaders, countryCode);
+    }
+    return value;
+  }
   
   try {
     switch (columnName) {
@@ -117,17 +195,97 @@ function processSpecialFields(columnName, value, row, originalHeaders, columnMap
       case '是否为本地人':
         return determineLocalStatus(value, row, originalHeaders, columnMapping);
       case '電話':
-        return processPhoneNumber(value, false);
       case '電話(含國碼)':
-        return processPhoneNumber(value, true);
       case '前六碼':
-        return getPhonePrefix(value);
+        return processPhoneFields(columnName, value, row, originalHeaders, countryCode);
       default:
         return value;
     }
   } catch (error) {
     console.warn(`处理字段 ${columnName} 时出错:`, error);
     return value;
+  }
+}
+
+/**
+ * 智能处理电话号码相关字段（新增）
+ * @param {string} targetColumn 目标列名
+ * @param {any} currentValue 当前列的原始值
+ * @param {Array} row 行数据
+ * @param {Array} originalHeaders 原始表头
+ * @param {string} countryCode 国家代码
+ * @returns {string} 处理后的电话号码数据
+ */
+function processPhoneFields(targetColumn, currentValue, row, originalHeaders, countryCode) {
+  // 查找原始表中的电话号码相关列
+  const phoneColumnIndex = findMatchingColumn('電話', originalHeaders);
+  const phoneWithCodeColumnIndex = findMatchingColumn('電話(含國碼)', originalHeaders);
+  
+  // 获取原始电话号码数据
+  let originalPhone = null;
+  let originalPhoneWithCode = null;
+  
+  if (phoneColumnIndex !== -1 && row[phoneColumnIndex]) {
+    originalPhone = row[phoneColumnIndex];
+  }
+  if (phoneWithCodeColumnIndex !== -1 && row[phoneWithCodeColumnIndex]) {
+    originalPhoneWithCode = row[phoneWithCodeColumnIndex];
+  }
+  
+  // 优先使用当前列的值，如果为空则从其他列获取
+  let sourcePhone = currentValue || originalPhone || originalPhoneWithCode;
+  
+  if (!sourcePhone) {
+    return '';
+  }
+  
+  try {
+    // 使用 libphonenumber-js 解析电话号码
+    const isoCountryCode = mapToISOCountryCode(countryCode);
+    
+    // 将数字类型转换为字符串
+    let phoneStr;
+    if (typeof sourcePhone === 'number') {
+      phoneStr = sourcePhone.toString();
+    } else {
+      phoneStr = sourcePhone.toString().trim();
+    }
+    
+    // 解析电话号码
+    const parsedPhone = parsePhoneNumber(phoneStr, phoneStr.startsWith('+') ? undefined : isoCountryCode);
+    
+    if (!parsedPhone || !parsedPhone.isValid()) {
+      return '';
+    }
+    
+    // 获取本地号码（不包含国码）
+    const nationalNumber = parsedPhone.nationalNumber;
+    // 获取国际格式（包含国码）
+    const internationalFormat = parsedPhone.formatInternational();
+    
+    // 根据目标列返回相应数据
+    switch (targetColumn) {
+      case '電話':
+        // 不带国码的本地电话号码
+        return nationalNumber;
+        
+      case '電話(含國碼)':
+        // 国际格式（带国码）
+        return internationalFormat;
+        
+      case '前六碼':
+        // 本地号码前6位 + 4个0
+        const nationalStr = nationalNumber.toString();
+        const prefix = nationalStr.substring(0, 6);
+        return prefix.padEnd(10, '0'); // 前6位 + 4个0，总长10位
+        
+      default:
+        return '';
+    }
+    
+  } catch (error) {
+    console.warn(`处理电话号码字段 ${targetColumn} 时出错:`, error);
+    return '';
   }
 }
 
@@ -140,13 +298,9 @@ function processSpecialFields(columnName, value, row, originalHeaders, columnMap
  * @returns {string} 处理后的英文全名
  */
 function processEnglishName(value, row, originalHeaders, columnMapping) {
-  console.log('处理英文全名，原始值:', value);
-  console.log('原始表头:', originalHeaders);
-  
   // 如果已经有完整的英文名，先检查是否为拼音
   if (value && typeof value === 'string' && value.trim() && value.trim().includes(' ')) {
     const fullName = value.trim();
-    console.log('使用现有英文全名:', fullName);
     // 检查是否为拼音并转换为繁体字
     const traditionalChinese = convertPinyinToTraditionalChinese(fullName);
     if (traditionalChinese) {
@@ -161,7 +315,6 @@ function processEnglishName(value, row, originalHeaders, columnMapping) {
   }
   
   // 尝试查找并组合First Name和Last Name
-  console.log('尝试查找First Name和Last Name列');
   
   // 更精确的First Name匹配
   const firstNameIndex = originalHeaders.findIndex(h => {
@@ -187,29 +340,22 @@ function processEnglishName(value, row, originalHeaders, columnMapping) {
            header.includes('姓');
   });
   
-  console.log('First Name列索引:', firstNameIndex, firstNameIndex >= 0 ? originalHeaders[firstNameIndex] : 'not found');
-  console.log('Last Name列索引:', lastNameIndex, lastNameIndex >= 0 ? originalHeaders[lastNameIndex] : 'not found');
-  
   let firstName = '';
   let lastName = '';
   
   if (firstNameIndex !== -1 && row[firstNameIndex] !== undefined && row[firstNameIndex] !== null) {
     firstName = String(row[firstNameIndex]).trim();
-    console.log('找到First Name:', firstName);
   }
   if (lastNameIndex !== -1 && row[lastNameIndex] !== undefined && row[lastNameIndex] !== null) {
     lastName = String(row[lastNameIndex]).trim();
-    console.log('找到Last Name:', lastName);
   }
   
   if (firstName && lastName) {
     const fullName = `${firstName} ${lastName}`;
-    console.log('组合英文全名:', fullName);
     
     // 检查组合后的姓名是否为拼音
     const traditionalChinese = convertPinyinToTraditionalChinese(fullName);
     if (traditionalChinese) {
-      console.log('识别为拼音，转换为:', traditionalChinese);
       // 存储识别结果
       if (row._pinyinDetected) {
         row._pinyinDetected[fullName] = traditionalChinese;
@@ -219,14 +365,11 @@ function processEnglishName(value, row, originalHeaders, columnMapping) {
     }
     return fullName;
   } else if (firstName) {
-    console.log('只有First Name:', firstName);
     return firstName;
   } else if (lastName) {
-    console.log('只有Last Name:', lastName);
     return lastName;
   }
   
-  console.log('未找到姓名信息，返回原始值:', value || '');
   return value || '';
 }
 
@@ -348,14 +491,24 @@ function determineLocalStatus(value, row, originalHeaders, columnMapping) {
  * @returns {string} 处理后的电话号码
  */
 function processPhoneNumber(value, includeCountryCode) {
-  if (!value || typeof value !== 'string') return '';
+  if (!value || value === '' || value === null || value === undefined) {
+    return '';
+  }
+  
+  // 处理数字类型
+  if (typeof value === 'number') {
+    value = value.toString();
+  }
+  
+  if (typeof value !== 'string') {
+    return '';
+  }
   
   let phone = value.trim().replace(/[^0-9+\-\s()]/g, '');
   
   if (includeCountryCode) {
     // 如果需要包含国码，保持原样或添加默认国码
     if (!phone.startsWith('+')) {
-      // 这里可以根据具体需求添加默认国码
       return phone;
     }
     return phone;
@@ -386,12 +539,15 @@ function getPhonePrefix(value) {
 
 module.exports = {
   getCountryName,
+  mapToISOCountryCode,
   findMatchingColumn,
   processSpecialFields,
+  processPhoneFields,
   processEnglishName,
   processChineseName,
   calculateChineseCharCount,
   determineLocalStatus,
   processPhoneNumber,
-  getPhonePrefix
+  getPhonePrefix,
+  validatePhoneFormat
 };

@@ -33,7 +33,6 @@ function registerBasicHandlers() {
 
   // 示例API
   ipcMain.handle('example-api', async (event, data) => {
-    console.log('收到前端请求:', data);
     return { success: true, message: '这是一个示例 API 响应' };
   });
 }
@@ -108,7 +107,8 @@ function registerExcelHandlers() {
       const fs = require('fs');
       const fileInfo = getFileInfo(filePath);
       
-      console.log('文件信息:', fileInfo);
+      // 提取文件名（不包含路径）
+      const fileName = path.basename(filePath, path.extname(filePath)); // 去掉扩展名的文件名
       
       // 发送文件读取进度
       event.sender.send('export-progress', {
@@ -121,7 +121,6 @@ function registerExcelHandlers() {
       let workbook;
       try {
         workbook = readExcelFile(filePath);
-        console.log('Excel文件读取成功');
       } catch (readError) {
         throw new Error(`文件读取失败: ${readError.message}`);
       }
@@ -135,7 +134,6 @@ function registerExcelHandlers() {
       
       // 分析文件复杂度
       const analysis = analyzeFileComplexity(workbook);
-      console.log('文件分析结果:', analysis);
       
       // 发送分析结果
       event.sender.send('export-progress', {
@@ -158,10 +156,11 @@ function registerExcelHandlers() {
       });
       
       // 标准化处理
-      const standardizedWorkbook = await standardizeExcelData(
+      const standardizeResult = await standardizeExcelData(
         workbook, 
         country, 
-        userName, 
+        userName,
+        fileName, // 传入文件名
         (progressData) => {
           // 将处理进度转发给前端
           const overallProgress = 30 + (progressData.progress || 0) * 0.5; // 30%-80%的进度范围
@@ -171,6 +170,9 @@ function registerExcelHandlers() {
           });
         }
       );
+      
+      const standardizedWorkbook = standardizeResult.workbook;
+      const deletionStats = standardizeResult.deletionStats;
       
       // 发送保存进度
       event.sender.send('export-progress', {
@@ -210,7 +212,8 @@ function registerExcelHandlers() {
       return {
         success: true,
         exportPath: saveResult.filePath,
-        analysis: analysis
+        analysis: analysis,
+        deletionStats: deletionStats // 添加删除统计
       };
       
     } catch (error) {

@@ -175,7 +175,14 @@ export default function HomePage() {
       });
       
       if (result.success) {
-        setMessage(`文件已成功导出到: ${result.exportPath}`);
+        let message = `文件已成功导出到: ${result.exportPath}`;
+        
+        // 添加删除统计信息
+        if (result.deletionStats && result.deletionStats.totalDeletedRows > 0) {
+          message += `\n\n🗑️ ${result.deletionStats.summary}`;
+        }
+        
+        setMessage(message);
         if (result.analysis) {
           setFileAnalysis(result.analysis);
         }

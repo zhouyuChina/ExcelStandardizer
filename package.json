@@ -48,6 +48,7 @@
   },
   "dependencies": {
     "dayjs": "^1.11.13",
+    "libphonenumber-js": "^1.12.15",
     "xlsx": "^0.18.5"
   }
 }

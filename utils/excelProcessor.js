@@ -2,19 +2,24 @@
 // 负责处理Excel文件的读取、分析、标准化和导出功能
 
 const XLSX = require('xlsx');
-const { processSpecialFields, findMatchingColumn, getCountryName } = require('./fieldProcessor');
+const { processSpecialFields, findMatchingColumn, getCountryName, validatePhoneFormat, mapToISOCountryCode } = require('./fieldProcessor');
 
 /**
  * 标准化Excel数据（优化版：支持大数据处理）
  * @param {Object} workbook Excel工作簿对象
  * @param {string} country 国家代码
  * @param {string} userName 用户名
+ * @param {string} fileName 文件名（不包含路径）
  * @param {Function} progressCallback 进度回调函数
  * @returns {Object} 标准化后的工作簿
  */
-async function standardizeExcelData(workbook, country, userName, progressCallback = null) {
+async function standardizeExcelData(workbook, country, userName, fileName = '', progressCallback = null) {
   const sheetNames = workbook.SheetNames;
   const standardizedWorkbook = XLSX.utils.book_new();
+  
+  // 统计信息
+  let totalDeletedRowsGlobal = 0;
+  const globalDeletionReasons = [];
   
   // 标准列定义
   const standardColumns = [
@@ -104,6 +109,8 @@ async function standardizeExcelData(workbook, country, userName, progressCallbac
     });
 
     const finalData = [];
+    let totalDeletedRows = 0;
+    const allDeletionReasons = [];
     
     if (useBatchProcessing) {
       // 分批处理大数据
@@ -112,17 +119,19 @@ async function standardizeExcelData(workbook, country, userName, progressCallbac
         const batchRows = dataRows.slice(i, batchEnd);
         
         // 处理当前批次
-        const processedBatch = await processBatch(
+        const batchResult = await processBatch(
           batchRows, 
           standardColumns, 
           originalHeaders, 
           columnMapping,
           country,
           userName,
-          sheetName
+          fileName // 传入文件名
         );
         
-        finalData.push(...processedBatch);
+        finalData.push(...batchResult.processedData);
+        totalDeletedRows += batchResult.deletedRowsCount;
+        allDeletionReasons.push(...batchResult.deletionReasons);
         
         // 更新进度
         if (progressCallback) {
@@ -133,7 +142,8 @@ async function standardizeExcelData(workbook, country, userName, progressCallbac
             sheetName: sheetName,
             rowsCompleted: rowsCompleted,
             totalRows: totalRows,
-            progress: rowProgress
+            progress: rowProgress,
+            deletedRows: totalDeletedRows // 添加删除行数统计
           });
         }
         
@@ -141,8 +151,49 @@ async function standardizeExcelData(workbook, country, userName, progressCallbac
         await new Promise(resolve => setTimeout(resolve, 1));
       }
     } else {
-      // 小数据量直接处理
-      const processedData = dataRows.map(row => {
+      // 小数据量直接处理（也需要电话验证）
+      const phoneColumnIndex = findMatchingColumn('電話', originalHeaders);
+      const phoneWithCodeColumnIndex = findMatchingColumn('電話(含國碼)', originalHeaders);
+      
+      const processedData = [];
+      let smallDataDeletedRows = 0;
+      const smallDataDeletionReasons = [];
+      
+      for (let rowIndex = 0; rowIndex < dataRows.length; rowIndex++) {
+        const row = dataRows[rowIndex];
+        let shouldDeleteRow = false;
+        let deletionReason = '';
+        
+        // 检查电话号码格式
+        if (phoneColumnIndex !== -1 && row[phoneColumnIndex]) {
+          const phoneValidation = validatePhoneFormat(row[phoneColumnIndex], country);
+          if (!phoneValidation.valid) {
+            shouldDeleteRow = true;
+            deletionReason = `电话号码格式不正确: ${phoneValidation.reason}`;
+          }
+        }
+        
+        if (!shouldDeleteRow && phoneWithCodeColumnIndex !== -1 && row[phoneWithCodeColumnIndex]) {
+          const phoneWithCodeValidation = validatePhoneFormat(row[phoneWithCodeColumnIndex], country);
+          if (!phoneWithCodeValidation.valid) {
+            shouldDeleteRow = true;
+            deletionReason = `国际电话号码格式不正确: ${phoneWithCodeValidation.reason}`;
+          }
+        }
+        
+        if (shouldDeleteRow) {
+          smallDataDeletedRows++;
+          smallDataDeletionReasons.push({
+            rowIndex: rowIndex + 1,
+            reason: deletionReason,
+            phoneData: {
+              phone: phoneColumnIndex !== -1 ? row[phoneColumnIndex] : null,
+              phoneWithCode: phoneWithCodeColumnIndex !== -1 ? row[phoneWithCodeColumnIndex] : null
+            }
+          });
+          continue;
+        }
+        
         const processedRow = new Array(standardColumns.length).fill('');
         
         // 处理标准列
@@ -155,7 +206,7 @@ async function standardizeExcelData(workbook, country, userName, progressCallbac
           } else if (standardCol === '技術員') {
             value = userName;
           } else if (standardCol === '數據檔案名') {
-            value = sheetName;
+            value = fileName; // 使用文件名而不是工作表名
           } else {
             // 查找匹配的原始列
             const matchingColumn = findMatchingColumn(standardCol, originalHeaders);
@@ -163,15 +214,18 @@ async function standardizeExcelData(workbook, country, userName, progressCallbac
               value = row[matchingColumn];
               
               // 特殊字段处理
-              value = processSpecialFields(standardCol, value, row, originalHeaders, columnMapping);
+              value = processSpecialFields(standardCol, value, row, originalHeaders, columnMapping, country);
             }
           }
           
           processedRow[standardIndex] = value;
         });
         
-        return processedRow;
-      });
+        processedData.push(processedRow);
+      }
+      
+      totalDeletedRows = smallDataDeletedRows;
+      allDeletionReasons.push(...smallDataDeletionReasons);
       
       // 直接使用处理后的数据，不添加额外列
       finalData.push(...processedData);
@@ -194,12 +248,32 @@ async function standardizeExcelData(workbook, country, userName, progressCallbac
         sheetName: sheetName,
         completedSheets: completedSheets,
         totalSheets: totalSheets,
-        progress: Math.round((completedSheets / totalSheets) * 100)
+        progress: Math.round((completedSheets / totalSheets) * 100),
+        deletedRows: totalDeletedRows,
+        deletionReasons: allDeletionReasons
       });
     }
+    
+    console.log(`工作表 ${sheetName} 处理完成，删除了 ${totalDeletedRows} 行不符合电话格式的数据`);
+    
+    // 收集全局删除统计
+    totalDeletedRowsGlobal += totalDeletedRows;
+    globalDeletionReasons.push(...allDeletionReasons.map(reason => ({
+      ...reason,
+      sheetName: sheetName
+    })));
   }
   
-  return standardizedWorkbook;
+  console.log(`所有工作表处理完成，总计删除了 ${totalDeletedRowsGlobal} 行不符合电话格式的数据`);
+  
+  return {
+    workbook: standardizedWorkbook,
+    deletionStats: {
+      totalDeletedRows: totalDeletedRowsGlobal,
+      deletionReasons: globalDeletionReasons,
+      summary: `共删除 ${totalDeletedRowsGlobal} 行不符合${getCountryName(country)}电话格式的数据`
+    }
+  };
 }
 
 /**
@@ -210,11 +284,54 @@ async function standardizeExcelData(workbook, country, userName, progressCallbac
  * @param {Object} columnMapping 列映射
  * @param {string} country 国家代码
  * @param {string} userName 用户名
- * @param {string} sheetName 工作表名
- * @returns {Array} 处理后的批次数据
+ * @param {string} fileName 文件名
+ * @returns {Object} 处理后的批次数据和统计信息
  */
-async function processBatch(batchRows, standardColumns, originalHeaders, columnMapping, country, userName, sheetName) {
-  return batchRows.map(row => {
+async function processBatch(batchRows, standardColumns, originalHeaders, columnMapping, country, userName, fileName) {
+  const processedData = [];
+  let deletedRowsCount = 0;
+  const deletionReasons = [];
+  
+  // 找到电话相关列的索引
+  const phoneColumnIndex = findMatchingColumn('電話', originalHeaders);
+  const phoneWithCodeColumnIndex = findMatchingColumn('電話(含國碼)', originalHeaders);
+  
+  for (let rowIndex = 0; rowIndex < batchRows.length; rowIndex++) {
+    const row = batchRows[rowIndex];
+    let shouldDeleteRow = false;
+    let deletionReason = '';
+    
+    // 检查电话号码格式
+    if (phoneColumnIndex !== -1 && row[phoneColumnIndex]) {
+      const phoneValidation = validatePhoneFormat(row[phoneColumnIndex], country);
+      if (!phoneValidation.valid) {
+        shouldDeleteRow = true;
+        deletionReason = `电话号码格式不正确: ${phoneValidation.reason}`;
+      }
+    }
+    
+    if (!shouldDeleteRow && phoneWithCodeColumnIndex !== -1 && row[phoneWithCodeColumnIndex]) {
+      const phoneWithCodeValidation = validatePhoneFormat(row[phoneWithCodeColumnIndex], country);
+      if (!phoneWithCodeValidation.valid) {
+        shouldDeleteRow = true;
+        deletionReason = `国际电话号码格式不正确: ${phoneWithCodeValidation.reason}`;
+      }
+    }
+    
+    if (shouldDeleteRow) {
+      deletedRowsCount++;
+      deletionReasons.push({
+        rowIndex: rowIndex + 1, // +1因为从1开始计数
+        reason: deletionReason,
+        phoneData: {
+          phone: phoneColumnIndex !== -1 ? row[phoneColumnIndex] : null,
+          phoneWithCode: phoneWithCodeColumnIndex !== -1 ? row[phoneWithCodeColumnIndex] : null
+        }
+      });
+      continue; // 跳过这一行，不处理
+    }
+    
+    // 如果不需要删除，就正常处理这一行
     const processedRow = new Array(standardColumns.length).fill('');
     
     // 处理标准列
@@ -227,7 +344,7 @@ async function processBatch(batchRows, standardColumns, originalHeaders, columnM
       } else if (standardCol === '技術員') {
         value = userName;
       } else if (standardCol === '數據檔案名') {
-        value = sheetName;
+        value = fileName; // 使用文件名而不是工作表名
       } else {
         // 查找匹配的原始列
         const matchingColumn = findMatchingColumn(standardCol, originalHeaders);
@@ -235,16 +352,27 @@ async function processBatch(batchRows, standardColumns, originalHeaders, columnM
           value = row[matchingColumn];
           
           // 特殊字段处理
-          value = processSpecialFields(standardCol, value, row, originalHeaders, columnMapping);
+          value = processSpecialFields(standardCol, value, row, originalHeaders, columnMapping, country);
+        } else {
+          // 对于电话相关列，即使没有匹配的原始列，也要尝试处理
+          if (standardCol === '電話' || standardCol === '電話(含國碼)' || standardCol === '前六碼') {
+            value = processSpecialFields(standardCol, '', row, originalHeaders, columnMapping, country);
+          }
         }
       }
       
       processedRow[standardIndex] = value;
     });
     
-    // 只返回标准列数据，不添加额外列
-    return processedRow;
-  });
+    processedData.push(processedRow);
+  }
+  
+  // 返回处理结果和统计信息
+  return {
+    processedData: processedData,
+    deletedRowsCount: deletedRowsCount,
+    deletionReasons: deletionReasons
+  };
 }
 
 /**
