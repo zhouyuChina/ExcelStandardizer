@@ -3,6 +3,8 @@
 
 <head>
   <meta charset="UTF-8" />
+  <!-- 优化的 CSP 策略：支持 DevTools 且减少警告 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:* ws://localhost:* devtools:; style-src 'self' 'unsafe-inline' devtools:; img-src 'self' data: blob: http://localhost:* devtools:; font-src 'self' data: devtools:; connect-src 'self' ws://localhost:* wss://localhost:* http://localhost:* devtools:; worker-src 'self' blob:; child-src 'self' devtools:; frame-src 'self' devtools:; media-src 'self' devtools:; object-src 'none'; base-uri 'self'; form-action 'self';">
   <title>Excel 编辑器</title>
 </head>
 

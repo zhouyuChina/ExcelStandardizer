@@ -10,6 +10,8 @@
     "dev": "concurrently \"npm run dev:react\" \"npm run dev:electron\"",
     "dev:react": "cd client && npm run dev",
     "dev:electron": "wait-on tcp:5173 && electron .",
+    "dev:optimized": "concurrently \"npm run dev:react\" \"npm run dev:electron:optimized\"",
+    "dev:electron:optimized": "wait-on tcp:5173 && node start-optimized.js",
     "build": "npm run build:react && electron-builder",
     "build:react": "cd client && npm run build"
   },
