@@ -40,7 +40,9 @@ function initializeConsoleFilter(devToolsConfig) {
  * @returns {Object} 环境配置对象
  */
 function getEnvironmentConfig() {
-  const isDevelopment = process.env.NODE_ENV === 'development' || !require('electron').app.isPackaged;
+  // 优先使用 NODE_ENV 环境变量，如果没有设置则根据打包状态判断
+  const isDevelopment = process.env.NODE_ENV === 'development' || 
+    (process.env.NODE_ENV !== 'production' && !require('electron').app.isPackaged);
   const devPort = process.env.VITE_DEV_PORT || '5173';
   
   // 加载环境特定配置

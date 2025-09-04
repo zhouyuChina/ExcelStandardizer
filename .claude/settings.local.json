@@ -16,7 +16,13 @@
       "Bash(git add .)",
       "Bash(git commit -m \"$(cat <<''EOF''\nfeat: 🚀 完善生产环境配置与字段处理优化\n\n✨ 新增功能:\n- 生产环境配置系统 (.env.production.js)\n- 自动化构建脚本 (build.js)\n- 完整的部署指南 (DEPLOY.md)\n- 跨平台构建支持 (Windows/macOS/Linux)\n\n🐛 问题修复:\n- 修复\"是否为本地人\"和\"名字字数\"列显示为空的问题\n- 完善中文全名处理逻辑，支持拼音识别和混合名字\n- 移除过多的调试日志，清理控制台输出\n\n🔧 配置优化:\n- 更新应用信息和打包配置\n- 支持环境自动检测和配置切换\n- 增强安全策略配置\n- 添加多平台构建脚本\n\n📦 依赖更新:\n- 新增 pinyin-pro 库支持更精确的拼音转换\n- 优化字段处理器性能\n\n🤖 Generated with [Claude Code](https://claude.ai/code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nEOF\n)\")",
       "Bash(git add .claude/settings.local.json)",
-      "Bash(git commit -m \"chore: 🔧 更新Claude Code配置\n\n🤖 Generated with [Claude Code](https://claude.ai/code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\")"
+      "Bash(git commit -m \"chore: 🔧 更新Claude Code配置\n\n🤖 Generated with [Claude Code](https://claude.ai/code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\")",
+      "Bash(npm run build)",
+      "Bash(NODE_ENV=production electron .)",
+      "Bash(npm run start:prod)",
+      "Bash(npm run test:prod)",
+      "Bash(npm run)",
+      "Bash(git commit -m \"fix: 🐛 修复生产环境检测逻辑\n\n- 优先使用 NODE_ENV 环境变量判断运行环境\n- 修复生产模式下仍连接开发服务器的问题\n- 确保 NODE_ENV=production 时正确加载本地构建文件\n\n🤖 Generated with [Claude Code](https://claude.ai/code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\")"
     ],
     "deny": [],
     "ask": []
