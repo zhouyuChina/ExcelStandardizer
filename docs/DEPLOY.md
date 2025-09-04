@@ -25,10 +25,10 @@ node build.js --clean --platform=win  # 清理并构建Windows版本
 ### 测试生产版本
 ```bash
 # 测试生产环境模式（不打包）
-npm run test:prod
+npm run start:prod
 
-# 或使用环境变量
-NODE_ENV=production npm start
+# 或使用环境变量直接运行
+NODE_ENV=production electron .
 ```
 
 ## 手动构建步骤

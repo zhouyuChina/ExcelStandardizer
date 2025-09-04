@@ -21,8 +21,7 @@
     "start:prod": "NODE_ENV=production electron .",
     "build:prod": "node build.js",
     "build:prod:clean": "node build.js --clean",
-    "build:prod:all": "node build.js --platform=all",
-    "test:prod": "NODE_ENV=production npm run start:prod"
+    "build:prod:all": "node build.js --platform=all"
   },
   "build": {
     "appId": "com.zhouyu.excel-standardizer",
