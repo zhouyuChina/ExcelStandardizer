@@ -43,11 +43,30 @@ function getEnvironmentConfig() {
   const isDevelopment = process.env.NODE_ENV === 'development' || !require('electron').app.isPackaged;
   const devPort = process.env.VITE_DEV_PORT || '5173';
   
+  // 加载环境特定配置
+  let envConfig = {};
+  try {
+    if (isDevelopment) {
+      // 开发环境配置（如果存在）
+      try {
+        envConfig = require('../.env.development.js');
+      } catch (err) {
+        // 开发环境配置不存在时使用默认值
+      }
+    } else {
+      // 生产环境配置
+      envConfig = require('../.env.production.js');
+    }
+  } catch (err) {
+    console.log('环境配置文件加载失败，使用默认配置');
+  }
+  
   return {
     isDevelopment,
     devPort,
     devServerUrl: `http://localhost:${devPort}`,
-    isProduction: !isDevelopment
+    isProduction: !isDevelopment,
+    envConfig
   };
 }
 
@@ -87,7 +106,7 @@ function getSecurityHeaders(isDevelopment) {
  */
 function getBrowserWindowConfig() {
   const path = require('path');
-  const { isDevelopment } = getEnvironmentConfig();
+  const { isDevelopment, envConfig } = getEnvironmentConfig();
   
   return {
     width: 1200,
@@ -108,7 +127,7 @@ function getBrowserWindowConfig() {
       // 禁用某些可能不安全的功能
       plugins: false,
       defaultEncoding: 'UTF-8',
-      // 优化 DevTools 配置，减少警告
+      // DevTools配置根据环境决定
       devTools: isDevelopment,
       // 禁用一些可能引起警告的实验性功能
       backgroundThrottling: false
@@ -116,7 +135,12 @@ function getBrowserWindowConfig() {
     frame: true,
     // 添加窗口安全选项
     show: false, // 先不显示，等加载完成后再显示
-    webSecurity: true
+    webSecurity: true,
+    // 生产环境下的额外配置
+    ...(envConfig.ui && {
+      titleBarStyle: envConfig.ui.titleBarStyle || 'default',
+      transparent: envConfig.ui.transparent || false
+    })
   };
 }
 
@@ -160,7 +184,61 @@ function isSafeUrl(url) {
 }
 
 /**
- * 应用配置常量
+ * 应用配置常量（动态配置）
+ */
+function getAppConfig() {
+  const { envConfig } = getEnvironmentConfig();
+  
+  const baseConfig = {
+    // 文件大小限制（MB）
+    MAX_FILE_SIZE_MB: 500,
+    
+    // 批处理配置
+    BATCH_SIZE: 1000,
+    
+    // 支持的文件扩展名
+    SUPPORTED_EXTENSIONS: ['xlsx', 'xls'],
+    
+    // 支持的国家
+    SUPPORTED_COUNTRIES: {
+      'US': '美国',
+      'CA': '加拿大',
+      'UK': '英国',
+      'MY': '马来西亚',
+      'HK': '香港',
+      'AU': '澳大利亚',
+      'JP': '日本'
+    },
+    
+    // 进度回调类型
+    PROGRESS_TYPES: {
+      SHEET_START: 'sheet-start',
+      SHEET_INFO: 'sheet-info',
+      ROW_PROGRESS: 'row-progress',
+      SHEET_COMPLETE: 'sheet-complete',
+      ANALYSIS: 'analysis',
+      PROCESSING: 'processing',
+      SAVING: 'saving',
+      COMPLETE: 'complete',
+      ERROR: 'error',
+      CANCELLED: 'cancelled'
+    }
+  };
+
+  // 如果有环境特定的性能配置，覆盖默认值
+  if (envConfig.performance) {
+    return {
+      ...baseConfig,
+      MAX_FILE_SIZE_MB: envConfig.performance.maxFileSizeMB || baseConfig.MAX_FILE_SIZE_MB,
+      BATCH_SIZE: envConfig.performance.batchSize || baseConfig.BATCH_SIZE
+    };
+  }
+  
+  return baseConfig;
+}
+
+/**
+ * 应用配置常量（向后兼容）
  */
 const APP_CONFIG = {
   // 文件大小限制（MB）
@@ -206,5 +284,6 @@ module.exports = {
   getSecurityHeaders,
   getBrowserWindowConfig,
   isSafeUrl,
+  getAppConfig,
   APP_CONFIG
 };

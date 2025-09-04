@@ -1,69 +1,36 @@
 // 拼音识别和繁体字转换工具类
 // 负责处理拼音到繁体字的转换功能
+// 完全基于 pinyin-pro 库进行拼音识别和转换
 
-// 常用姓氏拼音到繁体字的映射
-const PINYIN_TO_TRADITIONAL_SURNAMES = {
-  // 常用姓氏
-  'li': '李', 'wang': '王', 'zhang': '張', 'liu': '劉', 'chen': '陳',
-  'yang': '楊', 'zhao': '趙', 'huang': '黃', 'zhou': '周', 'wu': '吳',
-  'xu': '徐', 'sun': '孫', 'hu': '胡', 'zhu': '朱', 'gao': '高',
-  'lin': '林', 'he': '何', 'guo': '郭', 'ma': '馬', 'luo': '羅',
-  'liang': '梁', 'song': '宋', 'zheng': '鄭', 'xie': '謝', 'han': '韓',
-  'tang': '唐', 'feng': '馮', 'yu': '於', 'dong': '董', 'xiao': '蕭',
-  'cheng': '程', 'cao': '曹', 'yuan': '袁', 'deng': '鄧', 'xu2': '許',
-  'fu': '傅', 'shen': '沈', 'zeng': '曾', 'peng': '彭', 'lu': '呂',
-  'su': '蘇', 'ding': '丁', 'ren': '任', 'jiang': '姜', 'fan': '樊',
-  'cui': '崔', 'bai': '白', 'pan': '潘', 'jin': '金', 'shi': '石',
-  'tian': '田', 'jiang2': '江', 'fang': '方', 'kong': '孔', 'lu2': '盧',
-  'wang2': '汪', 'dai': '戴', 'cui2': '崔', 'ren2': '任', 'lu3': '魯',
-  'yao': '姚', 'qin': '秦', 'du': '杜', 'xue': '薦', 'lei': '雷',
-  'he2': '賀', 'ni': '倪', 'tang2': '湯', 'luo2': '羅', 'bi': '畢',
-  'hao': '郝', 'long': '龍', 'shi2': '史', 'tao': '陶', 'jia': '賈'
-};
+const { pinyin } = require('pinyin-pro');
 
-// 常用名字拼音到繁体字的映射
-const PINYIN_TO_TRADITIONAL_GIVEN_NAMES = {
-  // 男性常用名
-  'ming': '明', 'wei': '偉', 'qiang': '強', 'jun': '峻', 'jie': '傑',
-  'bin': '彬', 'gang': '剛', 'yong': '勇', 'lei': '雷', 'dong': '東',
-  'feng': '風', 'jian': '建', 'long': '龍', 'fei': '飛', 'peng': '鵬',
-  'bo': '波', 'tao': '洛', 'kai': '凱', 'hao': '昊', 'yu': '宇',
-  'chen': '晨', 'yang': '陽', 'xin': '鑫', 'zheng': '正', 'da': '大',
-  'zhong': '中', 'guo': '國', 'hua': '華', 'ping': '平', 'an': '安',
-  'wen': '文', 'wu': '武', 'xiang': '翔', 'gui': '貴', 'fu': '富',
-  'kang': '康', 'ning': '寧', 'cheng': '成', 'de': '德', 'li': '力',
-  'zi': '子', 'heng': '恆', 'yun': '雲', 'ze': '澤', 'rui': '瑞',
-  'xuan': '軒', 'han': '漢', 'lin': '琳', 'jing': '京', 'shi': '时',
-  
-  // 女性常用名  
-  'mei': '美', 'li2': '麗', 'xiu': '秀', 'lan': '蘭', 'ying': '樱',
-  'fang': '芳', 'hui': '慧', 'juan': '娟', 'ling': '靈', 'min': '敏',
-  'na': '娜', 'jia': '嘉', 'yue': '月', 'xia': '夏', 'qiu': '秋',
-  'dong2': '冬', 'chun': '春', 'xue': '雪', 'yun2': '韻', 'qing': '清',
-  'hong': '紅', 'cui': '翠', 'zhu': '珠', 'hua2': '華', 'ya': '雅',
-  'jing2': '靑', 'rong': '榮', 'ping2': '坪', 'shan': '善', 'ke': '可',
-  'ai': '愛', 'yi': '怡', 'xin2': '馨', 'ning2': '宁', 'ru': '如',
-  'si': '思', 'yu2': '雨', 'wen2': '湫', 'jin2': '晋', 'yan': '燕',
-  'xi': '夕', 'dan': '丹', 'feng2': '鳳', 'he3': '荷', 'lian': '蓮',
-  'jin3': '瑾', 'yu3': '玉', 'zhen': '珍', 'man': '琥', 'qian': '繍'
-};
+// 常用姓氏字库（用于候选字筛选）
+const COMMON_SURNAMES = [
+  '李', '王', '張', '劉', '陳', '楊', '趙', '黃', '周', '吳',
+  '徐', '孫', '胡', '朱', '高', '林', '何', '郭', '馬', '羅',
+  '梁', '宋', '鄭', '謝', '韓', '唐', '馮', '於', '董', '蕭',
+  '程', '曹', '袁', '鄧', '許', '傅', '沈', '曾', '彭', '呂',
+  '蘇', '丁', '任', '姜', '樊', '崔', '白', '潘', '金', '石',
+  '田', '江', '方', '孔', '盧', '汪', '戴', '魯', '姚', '秦',
+  '杜', '雷', '賀', '倪', '湯', '畢', '郝', '龍', '史', '陶', '賈'
+];
 
-// 双字名的特殊处理
-const PINYIN_TO_TRADITIONAL_DOUBLE_NAMES = {
-  'xiaoming': '小明', 'xiaohong': '小紅', 'xiaoli': '小麗',
-  'xiaogang': '小剛', 'xiaofang': '小芳', 'xiaojun': '小峻',
-  'xiaowei': '小偉', 'xiaolan': '小蘭', 'xiaomei': '小美',
-  'xiaoping': '小平', 'xiaoyu': '小雨', 'xiaoyun': '小雲',
-  'guowei': '國偉', 'guohua': '國華', 'guoping': '國平',
-  'jianguo': '建國', 'jiandong': '建東', 'jianhua': '建華',
-  'weimin': '為民', 'weiguo': '衛國', 'weihua': '為華',
-  'zhigang': '志剛', 'zhihua': '志華', 'zhimin': '志民',
-  'xiulan': '秀蘭', 'xiuying': '秀樱', 'xiufang': '秀芳',
-  'meiling': '美靈', 'meihua': '美華', 'meifang': '美芳'
-};
+// 常用名字字库（用于候选字筛选）
+const COMMON_GIVEN_NAME_CHARS = [
+  '明', '偉', '強', '峻', '傑', '彬', '剛', '勇', '東', '風',
+  '建', '龍', '飛', '鵬', '波', '凱', '昊', '宇', '晨', '陽',
+  '鑫', '正', '大', '中', '國', '華', '平', '安', '文', '武',
+  '翔', '貴', '富', '康', '寧', '成', '德', '力', '子', '恆',
+  '雲', '澤', '瑞', '軒', '漢', '琳', '京', '美', '麗', '秀',
+  '蘭', '芳', '慧', '娟', '靈', '敏', '娜', '嘉', '月', '夏',
+  '秋', '冬', '春', '雪', '韻', '清', '紅', '翠', '珠', '雅',
+  '榮', '善', '可', '愛', '怡', '馨', '如', '思', '雨', '燕',
+  '夕', '丹', '鳳', '荷', '蓮', '瑾', '玉', '珍', '小', '志',
+  '秀', '蘭', '修', '秀', '修', '蘭', '娟', '芹', '霞', '梅'
+];
 
 /**
- * 检查字符串是否为拼音格式
+ * 使用 pinyin-pro 库检查字符串是否为拼音格式
  * @param {string} text 待检查的文本
  * @returns {boolean} 是否为拼音格式
  */
@@ -92,7 +59,37 @@ function isPinyin(text) {
 }
 
 /**
- * 将拼音转换为繁体中文
+ * 使用 pinyin-pro 库将单个拼音转换为中文候选字
+ * @param {string} pinyinSyllable 单个拼音音节
+ * @param {boolean} isSurname 是否是姓氏
+ * @returns {Array} 中文候选字数组
+ */
+function convertPinyinToChinese(pinyinSyllable, isSurname = false) {
+  try {
+    const candidates = [];
+    const targetChars = isSurname ? COMMON_SURNAMES : COMMON_GIVEN_NAME_CHARS;
+    
+    // 遍历常用字库，找到拼音匹配的汉字
+    for (const char of targetChars) {
+      try {
+        const charPinyin = pinyin(char, { toneType: 'none' });
+        if (charPinyin.toLowerCase() === pinyinSyllable.toLowerCase()) {
+          candidates.push(char);
+        }
+      } catch (error) {
+        // 忽略单个字符的错误
+        continue;
+      }
+    }
+    
+    return candidates;
+  } catch (error) {
+    return [];
+  }
+}
+
+/**
+ * 使用 pinyin-pro 增强的拼音转繁体中文功能
  * @param {string} englishName 英文名字（拼音格式）
  * @returns {string|null} 转换后的繁体中文名字，如果无法转换则返回null
  */
@@ -101,46 +98,36 @@ function convertPinyinToTraditionalChinese(englishName) {
   
   // 解析姓名
   const parts = englishName.toLowerCase().trim().split(/\s+/);
-  if (parts.length < 2) return null;
+  if (parts.length < 2) {
+    return null;
+  }
   
   const surname = parts[0]; // 姓
   const givenNameParts = parts.slice(1); // 名的各部分
   
   // 转换姓氏
-  let traditionalSurname = PINYIN_TO_TRADITIONAL_SURNAMES[surname];
-  if (!traditionalSurname) {
-    // 如果没有找到对应的姓氏，可能不是中文拼音
-    console.log(`未找到姓氏拼音: ${surname}`);
+  const surnameOptions = convertPinyinToChinese(surname, true);
+  if (surnameOptions.length === 0) {
     return null;
   }
+  
+  const traditionalSurname = surnameOptions[0]; // 取第一个候选
   
   // 转换名字
   let traditionalGivenName = '';
   
-  // 首先尝试作为整体查找双字名
-  const fullGivenName = givenNameParts.join('');
-  if (PINYIN_TO_TRADITIONAL_DOUBLE_NAMES[fullGivenName]) {
-    traditionalGivenName = PINYIN_TO_TRADITIONAL_DOUBLE_NAMES[fullGivenName];
-  } else {
-    // 分别转换每个名字部分
-    for (const namePart of givenNameParts) {
-      const traditional = PINYIN_TO_TRADITIONAL_GIVEN_NAMES[namePart] || 
-                         PINYIN_TO_TRADITIONAL_GIVEN_NAMES[namePart + '2'] ||
-                         PINYIN_TO_TRADITIONAL_GIVEN_NAMES[namePart + '3'];
-      if (traditional) {
-        traditionalGivenName += traditional;
-      } else {
-        // 如果某个部分找不到，尝试一些常见的替代方案
-        console.log(`未找到名字拼音: ${namePart}`);
-        // 返回 null 表示识别失败
-        return null;
-      }
+  for (const namePart of givenNameParts) {
+    const nameOptions = convertPinyinToChinese(namePart, false);
+    if (nameOptions.length === 0) {
+      return null;
     }
+    
+    const selectedName = nameOptions[0]; // 取第一个候选
+    traditionalGivenName += selectedName;
   }
   
   if (traditionalGivenName) {
     const result = traditionalSurname + traditionalGivenName;
-    console.log(`拼音转换成功: ${englishName} -> ${result}`);
     return result;
   }
   
@@ -148,44 +135,140 @@ function convertPinyinToTraditionalChinese(englishName) {
 }
 
 /**
- * 扩展拼音映射表
- * @param {string} type 映射类型：'surname', 'givenName', 'doubleName'
- * @param {Object} newMappings 新的映射对象
+ * 使用 pinyin-pro 验证中文名字的拼音是否匹配
+ * @param {string} chineseName 中文名字
+ * @param {string} originalPinyin 原始拼音
+ * @returns {boolean} 是否匹配
  */
-function extendPinyinMappings(type, newMappings) {
-  switch (type) {
-    case 'surname':
-      Object.assign(PINYIN_TO_TRADITIONAL_SURNAMES, newMappings);
-      break;
-    case 'givenName':
-      Object.assign(PINYIN_TO_TRADITIONAL_GIVEN_NAMES, newMappings);
-      break;
-    case 'doubleName':
-      Object.assign(PINYIN_TO_TRADITIONAL_DOUBLE_NAMES, newMappings);
-      break;
-    default:
-      console.warn(`未知的映射类型: ${type}`);
+function validatePinyinMatch(chineseName, originalPinyin) {
+  try {
+    const generatedPinyin = pinyin(chineseName, { toneType: 'none', type: 'array' });
+    const originalParts = originalPinyin.toLowerCase().trim().split(/\s+/);
+    
+    if (generatedPinyin.length !== originalParts.length) {
+      return false;
+    }
+    
+    for (let i = 0; i < generatedPinyin.length; i++) {
+      if (generatedPinyin[i] !== originalParts[i]) {
+        return false;
+      }
+    }
+    
+    return true;
+  } catch (error) {
+    return false;
   }
 }
 
 /**
- * 获取拼音映射统计信息
- * @returns {Object} 映射统计信息
+ * 识别混合名字中的姓氏并生成中文全名
+ * @param {string} firstName 名字
+ * @param {string} lastName 姓氏
+ * @returns {string} 识别到姓氏后生成的中文全名，如果没有识别到姓氏则返回空字符串
+ */
+function extractSurnameFromMixedName(firstName, lastName) {
+  if (!firstName && !lastName) return '';
+  
+  let detectedSurname = '';
+  let otherParts = [];
+  
+  // 检查lastName是否是姓氏拼音
+  if (lastName && typeof lastName === 'string') {
+    const lastNameCleaned = lastName.toLowerCase().trim();
+    const surnameOptions = convertPinyinToChinese(lastNameCleaned, true);
+    if (surnameOptions && surnameOptions.length > 0) {
+      detectedSurname = surnameOptions[0];
+      // 如果firstName存在，加到其他部分
+      if (firstName && typeof firstName === 'string' && firstName.trim()) {
+        otherParts.push(firstName.trim());
+      }
+    }
+  }
+  
+  // 如果lastName不是姓氏，检查firstName是否是姓氏拼音
+  if (!detectedSurname && firstName && typeof firstName === 'string') {
+    const firstNameCleaned = firstName.toLowerCase().trim();
+    const surnameOptions = convertPinyinToChinese(firstNameCleaned, true);
+    if (surnameOptions && surnameOptions.length > 0) {
+      detectedSurname = surnameOptions[0];
+      // 如果lastName存在，加到其他部分
+      if (lastName && typeof lastName === 'string' && lastName.trim()) {
+        otherParts.push(lastName.trim());
+      }
+    }
+  }
+  
+  // 如果还没找到姓氏，尝试分词检查
+  if (!detectedSurname) {
+    // 检查firstName中是否包含常见姓氏拼音
+    if (firstName && typeof firstName === 'string') {
+      const parts = firstName.toLowerCase().trim().split(/[\s\-]+/);
+      for (const part of parts) {
+        const surnameOptions = convertPinyinToChinese(part, true);
+        if (surnameOptions && surnameOptions.length > 0) {
+          detectedSurname = surnameOptions[0];
+          // 添加其他部分
+          const remainingParts = parts.filter(p => p !== part);
+          otherParts.push(...remainingParts);
+          if (lastName && typeof lastName === 'string' && lastName.trim()) {
+            otherParts.push(lastName.trim());
+          }
+          break;
+        }
+      }
+    }
+    
+    // 检查lastName中是否包含常见姓氏拼音
+    if (!detectedSurname && lastName && typeof lastName === 'string') {
+      const parts = lastName.toLowerCase().trim().split(/[\s\-]+/);
+      for (const part of parts) {
+        const surnameOptions = convertPinyinToChinese(part, true);
+        if (surnameOptions && surnameOptions.length > 0) {
+          detectedSurname = surnameOptions[0];
+          // 添加其他部分
+          const remainingParts = parts.filter(p => p !== part);
+          otherParts.push(...remainingParts);
+          if (firstName && typeof firstName === 'string' && firstName.trim()) {
+            otherParts.push(firstName.trim());
+          }
+          break;
+        }
+      }
+    }
+  }
+  
+  // 如果识别到姓氏，组合成中文全名
+  if (detectedSurname) {
+    const otherPartsStr = otherParts.filter(p => p && p.trim()).join(' ');
+    if (otherPartsStr) {
+      return detectedSurname + otherPartsStr;
+    } else {
+      return detectedSurname;
+    }
+  }
+  
+  return '';
+}
+
+/**
+ * 获取拼音转换能力统计信息
+ * @returns {Object} 统计信息
  */
 function getPinyinMappingStats() {
   return {
-    surnameCount: Object.keys(PINYIN_TO_TRADITIONAL_SURNAMES).length,
-    givenNameCount: Object.keys(PINYIN_TO_TRADITIONAL_GIVEN_NAMES).length,
-    doubleNameCount: Object.keys(PINYIN_TO_TRADITIONAL_DOUBLE_NAMES).length,
-    totalMappings: Object.keys(PINYIN_TO_TRADITIONAL_SURNAMES).length + 
-                   Object.keys(PINYIN_TO_TRADITIONAL_GIVEN_NAMES).length + 
-                   Object.keys(PINYIN_TO_TRADITIONAL_DOUBLE_NAMES).length
+    surnameLibrarySize: COMMON_SURNAMES.length,
+    givenNameLibrarySize: COMMON_GIVEN_NAME_CHARS.length,
+    totalLibrarySize: COMMON_SURNAMES.length + COMMON_GIVEN_NAME_CHARS.length,
+    conversionMethod: 'pinyin-pro library based'
   };
 }
 
 module.exports = {
   isPinyin,
   convertPinyinToTraditionalChinese,
-  extendPinyinMappings,
+  convertPinyinToChinese,
+  extractSurnameFromMixedName,
+  validatePinyinMatch,
   getPinyinMappingStats
 };

@@ -1,7 +1,7 @@
 // 数据字段处理工具类
 // 负责处理Excel中各种字段的标准化和转换
 
-const { convertPinyinToTraditionalChinese } = require('./pinyinConverter');
+const { convertPinyinToTraditionalChinese, convertPinyinToChinese, extractSurnameFromMixedName } = require('./pinyinConverter');
 const { parsePhoneNumber, isValidPhoneNumber, getCountries, getCountryCallingCode } = require('libphonenumber-js');
 
 /**
@@ -122,7 +122,9 @@ function findMatchingColumn(targetColumn, headers) {
   // 定义列名映射规则
   const columnMappings = {
     '英文全名': ['英文全名', '英文姓名', 'English Name', 'Full Name', 'Name', 'english name', 'full name', 'name', 'First Name', 'Last Name', 'FirstName', 'LastName'],
-    '中文全名': ['中文全名', '中文姓名', '姓名', '中文名', 'Chinese Name', 'chinese name'],
+    '中文全名': ['中文全名', '中文姓名', '姓名', '中文名', 'Chinese Name', 'chinese name', '姓+名'],
+    '名字字數': ['名字字數', '名字字数', '字数', '字數', 'Name Length', 'name length', 'Character Count', 'character count'],
+    '是否为本地人': ['是否为本地人', '是否為本地人', '本地人', '是否本地', 'Local', 'local', 'Is Local', 'is local'],
     '電話': ['電話', '电话', '手機', '手机', 'Phone', 'Mobile', 'phone', 'mobile', 'Tel', 'tel', 'Telephone', 'telephone', 'Phone Number', 'phone number', 'Mobile Number', 'mobile number', '手机号', '手機號', '电话号码', '電話號碼'],
     '電話(含國碼)': ['電話(含國碼)', '电话(含国码)', '國際電話', '国际电话', 'International Phone', 'Phone with Country Code', 'international phone', 'phone with country code', 'Full Phone', 'full phone', 'Complete Phone', 'complete phone'],
     '電子信箱': ['電子信箱', '电子信箱', '郵箱', '邮箱', 'Email', 'E-mail', 'email', 'e-mail'],
@@ -176,15 +178,8 @@ function findMatchingColumn(targetColumn, headers) {
  * @returns {any} 处理后的值
  */
 function processSpecialFields(columnName, value, row, originalHeaders, columnMapping, countryCode = 'US') {
-  if (!value || value === '') {
-    // 对于电话相关列，即使原始值为空，也要尝试从其他电话列获取数据
-    if (columnName === '電話' || columnName === '電話(含國碼)' || columnName === '前六碼') {
-      return processPhoneFields(columnName, value, row, originalHeaders, countryCode);
-    }
-    return value;
-  }
-  
   try {
+    
     switch (columnName) {
       case '英文全名':
         return processEnglishName(value, row, originalHeaders, columnMapping);
@@ -199,6 +194,10 @@ function processSpecialFields(columnName, value, row, originalHeaders, columnMap
       case '前六碼':
         return processPhoneFields(columnName, value, row, originalHeaders, countryCode);
       default:
+        // 对于非特殊字段，如果值为空就直接返回
+        if (!value || value === '') {
+          return value;
+        }
         return value;
     }
   } catch (error) {
@@ -382,38 +381,84 @@ function processEnglishName(value, row, originalHeaders, columnMapping) {
  * @returns {string} 处理后的中文全名
  */
 function processChineseName(value, row, originalHeaders, columnMapping) {
-  // 首先检查是否有拼音识别结果
-  if (row && row._pinyinDetected) {
-    // 查找英文全名列的值
-    const englishNameIndex = originalHeaders.findIndex(h => 
-      h && typeof h === 'string' && 
-      (h.includes('英文全名') || h.toLowerCase().includes('english name') || h.toLowerCase().includes('full name'))
-    );
-    
-    if (englishNameIndex !== -1 && row[englishNameIndex]) {
-      const englishName = String(row[englishNameIndex]).trim();
-      const traditionalChinese = row._pinyinDetected[englishName];
-      if (traditionalChinese) {
-        console.log(`拼音识别: ${englishName} -> ${traditionalChinese}`);
-        return traditionalChinese;
-      }
-    }
-    
-    // 如果没有找到英文全名列，尝试从存储的结果中获取
-    const pinyinResults = Object.values(row._pinyinDetected);
-    if (pinyinResults.length > 0) {
-      return pinyinResults[0]; // 返回第一个识别结果
+  
+  // 正确的做法：直接从原始的FirstName和LastName列获取数据
+  let firstName = '';
+  let lastName = '';
+  
+  // 在原始表头中查找FirstName
+  const firstNameIndex = originalHeaders.findIndex(h => {
+    if (!h || typeof h !== 'string') return false;
+    const header = h.toLowerCase().trim();
+    return header === 'firstname' || header === 'first name' || header === 'first';
+  });
+  
+  // 在原始表头中查找LastName  
+  const lastNameIndex = originalHeaders.findIndex(h => {
+    if (!h || typeof h !== 'string') return false;
+    const header = h.toLowerCase().trim();
+    return header === 'lastname' || header === 'last name' || header === 'last';
+  });
+  
+  // 从原始行数据中获取FirstName和LastName
+  if (firstNameIndex !== -1 && row[firstNameIndex]) {
+    firstName = String(row[firstNameIndex]).trim();
+  }
+  if (lastNameIndex !== -1 && row[lastNameIndex]) {
+    lastName = String(row[lastNameIndex]).trim();
+  }
+  
+  if (!firstName && !lastName) {
+    return '';
+  }
+  
+  // 方案1：尝试完整拼音转换（firstName + lastName）
+  if (firstName && lastName) {
+    const fullName = `${firstName} ${lastName}`;
+    const fullChineseName = convertPinyinToTraditionalChinese(fullName);
+    if (fullChineseName) {
+      return fullChineseName;
     }
   }
   
-  // 如果没有拼音识别结果，处理现有的中文名值
-  if (!value || typeof value !== 'string') return '';
+  // 方案2：尝试单独转换并组合
+  let chineseFirstName = '';
+  let chineseLastName = '';
   
-  const trimmedValue = value.trim();
-  // 简单的中文字符检测
-  const chineseRegex = /[\u4e00-\u9fff]/;
-  if (chineseRegex.test(trimmedValue)) {
-    return trimmedValue;
+  // 转换FirstName（作为名字）
+  if (firstName) {
+    const firstNameOptions = convertPinyinToChinese(firstName, false); // false表示不是姓氏
+    if (firstNameOptions && firstNameOptions.length > 0) {
+      chineseFirstName = firstNameOptions[0];
+    }
+  }
+  
+  // 转换LastName（作为姓氏）  
+  if (lastName) {
+    const lastNameOptions = convertPinyinToChinese(lastName, true); // true表示是姓氏
+    if (lastNameOptions && lastNameOptions.length > 0) {
+      chineseLastName = lastNameOptions[0];
+    }
+  }
+  
+  // 组合完整中文名（姓+名）
+  if (chineseLastName && chineseFirstName) {
+    const completeName = chineseLastName + chineseFirstName;
+    return completeName;
+  }
+  
+  // 方案3：混合名字（中文姓氏+英文名字）
+  const mixedChineseName = extractSurnameFromMixedName(firstName, lastName);
+  if (mixedChineseName) {
+    return mixedChineseName;
+  }
+  
+  // 方案4：部分转换结果
+  if (chineseLastName) {
+    return chineseLastName;
+  }
+  if (chineseFirstName) {
+    return chineseFirstName;
   }
   
   return '';
@@ -425,63 +470,48 @@ function processChineseName(value, row, originalHeaders, columnMapping) {
  * @param {Array} row 行数据
  * @param {Array} originalHeaders 原始表头
  * @param {Object} columnMapping 列映射
- * @returns {number} 中文字符数
+ * @returns {number|string} 中文字符数，没有中文则返回空字符串
  */
 function calculateChineseCharCount(value, row, originalHeaders, columnMapping) {
-  // 首先尝试从中文全名列获取
-  const chineseNameIndex = originalHeaders.findIndex(h => 
-    h && typeof h === 'string' && 
-    (h.includes('中文') || h.includes('Chinese'))
-  );
+  // 直接调用processChineseName获取中文全名
+  const chineseNameResult = processChineseName('', row, originalHeaders, columnMapping);
   
-  let chineseName = '';
-  if (chineseNameIndex !== -1 && row[chineseNameIndex]) {
-    chineseName = String(row[chineseNameIndex]).trim();
-  } else if (value && typeof value === 'string') {
-    chineseName = value.trim();
-  }
-  
-  if (chineseName) {
+  if (chineseNameResult && typeof chineseNameResult === 'string') {
+    // 使用正则表达式匹配中文字符
     const chineseRegex = /[\u4e00-\u9fff]/g;
-    const matches = chineseName.match(chineseRegex);
-    return matches ? matches.length : 0;
+    const matches = chineseNameResult.match(chineseRegex);
+    const count = matches ? matches.length : 0;
+    
+    // 如果有中文字符，返回数量；没有中文字符返回空字符串
+    return count > 0 ? count : '';
   }
   
-  return 0;
+  return '';
 }
 
 /**
- * 判断是否为本地人（有中文繁体字且字数三字以下的不是本地人）
+ * 判断是否为本地人（有中文则显示"否"，无中文显示"是"）
  * @param {string} value 原始值
  * @param {Array} row 行数据
  * @param {Array} originalHeaders 原始表头
  * @param {Object} columnMapping 列映射
- * @returns {string} '是'、'否' 或空字符串
+ * @returns {string} '是' 或 '否'
  */
 function determineLocalStatus(value, row, originalHeaders, columnMapping) {
-  const chineseNameIndex = originalHeaders.findIndex(h => 
-    h && typeof h === 'string' && 
-    (h.includes('中文') || h.includes('Chinese'))
-  );
+  // 直接调用processChineseName获取中文全名
+  const chineseNameResult = processChineseName('', row, originalHeaders, columnMapping);
   
-  let chineseName = '';
-  if (chineseNameIndex !== -1 && row[chineseNameIndex]) {
-    chineseName = String(row[chineseNameIndex]).trim();
-  }
-  
-  if (chineseName) {
-    const chineseRegex = /[\u4e00-\u9fff]/g;
-    const matches = chineseName.match(chineseRegex);
-    const charCount = matches ? matches.length : 0;
+  if (chineseNameResult && typeof chineseNameResult === 'string') {
+    // 检查是否包含中文字符
+    const chineseRegex = /[\u4e00-\u9fff]/;
+    const hasChinese = chineseRegex.test(chineseNameResult);
     
-    if (charCount > 0 && charCount <= 3) {
-      return '否';
-    } else if (charCount > 3) {
-      return '是';
+    if (hasChinese) {
+      return '否'; // 有中文字符显示"否"（非本地人）
     }
   }
   
-  return '';
+  return '是'; // 没有中文字符显示"是"（本地人）
 }
 
 /**

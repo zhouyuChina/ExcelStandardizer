@@ -1,8 +1,8 @@
 {
-  "name": "electron-react-desktop-framework",
+  "name": "excel-standardizer",
   "version": "1.0.0",
-  "description": "基于 Electron + React 的桌面应用框架",
-  "author": "YourName",
+  "description": "Excel数据标准化工具",
+  "author": "Zhou Yu",
   "license": "MIT",
   "main": "main.js",
   "scripts": {
@@ -13,15 +13,27 @@
     "dev:optimized": "concurrently \"npm run dev:react\" \"npm run dev:electron:optimized\"",
     "dev:electron:optimized": "wait-on tcp:5173 && node start-optimized.js",
     "build": "npm run build:react && electron-builder",
-    "build:react": "cd client && npm run build"
+    "build:react": "cd client && npm run build",
+    "build:win": "npm run build:react && electron-builder --win",
+    "build:mac": "npm run build:react && electron-builder --mac",
+    "build:linux": "npm run build:react && electron-builder --linux",
+    "dist": "npm run build:react && electron-builder --publish=never",
+    "start:prod": "NODE_ENV=production electron .",
+    "build:prod": "node build.js",
+    "build:prod:clean": "node build.js --clean",
+    "build:prod:all": "node build.js --platform=all",
+    "test:prod": "NODE_ENV=production npm run start:prod"
   },
   "build": {
-    "appId": "com.framework.desktop",
-    "productName": "ElectronReactFramework",
+    "appId": "com.zhouyu.excel-standardizer",
+    "productName": "Excel标准化工具",
     "files": [
       "client/dist/**/*",
       "main.js",
-      "preload.js"
+      "preload.js",
+      "handlers/**/*",
+      "utils/**/*",
+      "node_modules/**/*"
     ],
     "directories": {
       "output": "dist_electron"
@@ -32,6 +44,23 @@
         "portable"
       ],
       "icon": "build/icon.ico"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.icns",
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm"
+      ],
+      "icon": "build/icon.png",
+      "category": "Office"
     },
     "nsis": {
       "oneClick": false,
@@ -49,6 +78,7 @@
   "dependencies": {
     "dayjs": "^1.11.13",
     "libphonenumber-js": "^1.12.15",
+    "pinyin-pro": "^3.27.0",
     "xlsx": "^0.18.5"
   }
 }
