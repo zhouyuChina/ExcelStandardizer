@@ -1,7 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git commit -m \"refactor: 🗂️ 项目文档重组与测试文件清理\n\n🗂️ 文档重组:\n- 创建 docs/ 目录统一管理项目文档\n- 移动部署指南到 docs/DEPLOY.md\n- 更新 README.md 为项目专用说明\n\n🧹 清理优化:\n- 删除测试脚本 test_excel_creator.js\n- 移除 npm script 中的 test:prod 命令\n- 清理项目结构，保持代码整洁\n\n📝 文档更新:\n- 更新项目描述和功能特性说明\n- 完善技术栈和项目结构介绍\n- 修正部署文档中的脚本引用\n\n🤖 Generated with [Claude Code](https://claude.ai/code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\")"
+      "Bash(git commit -m \"refactor: 🗂️ 项目文档重组与测试文件清理\n\n🗂️ 文档重组:\n- 创建 docs/ 目录统一管理项目文档\n- 移动部署指南到 docs/DEPLOY.md\n- 更新 README.md 为项目专用说明\n\n🧹 清理优化:\n- 删除测试脚本 test_excel_creator.js\n- 移除 npm script 中的 test:prod 命令\n- 清理项目结构，保持代码整洁\n\n📝 文档更新:\n- 更新项目描述和功能特性说明\n- 完善技术栈和项目结构介绍\n- 修正部署文档中的脚本引用\n\n🤖 Generated with [Claude Code](https://claude.ai/code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\")",
+      "Bash(tree -a -I 'node_modules|.git|client/dist' -L 2)",
+      "Bash(git commit -m \"docs: 📚 完善项目文档结构整理\n\n📁 文档整理:\n- 将所有技术文档移动到 docs/ 目录\n- 移动测试Excel文件到 docs/ 便于开发测试\n- 恢复项目根目录 README.md 文件\n\n📝 文档完善:\n- 更新 README.md 包含完整的文档索引\n- 添加所有相关文档的链接和说明\n- 完善项目结构说明\n\n🗂️ 目录结构:\n- docs/DEPLOY.md - 部署指南\n- docs/PINYIN_RECOGNITION.md - 拼音识别说明\n- docs/PINYIN_TEST_GUIDE.md - 测试指南\n- docs/DEVTOOLS_OPTIMIZATION.md - 开发优化\n- docs/UI_OPTIMIZATION.md - 界面优化\n- docs/*.xlsx - 测试Excel文件\n\n🤖 Generated with [Claude Code](https://claude.ai/code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\")"
     ],
     "deny": [],
     "ask": []

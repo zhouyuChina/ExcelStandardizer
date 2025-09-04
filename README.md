@@ -40,6 +40,10 @@ npm run build:prod:all
 ## 📚 文档
 
 - [部署指南](docs/DEPLOY.md) - 详细的生产环境部署说明
+- [拼音识别说明](docs/PINYIN_RECOGNITION.md) - 拼音转中文功能说明
+- [测试指南](docs/PINYIN_TEST_GUIDE.md) - 拼音功能测试指南
+- [DevTools优化](docs/DEVTOOLS_OPTIMIZATION.md) - 开发工具优化说明
+- [UI优化](docs/UI_OPTIMIZATION.md) - 界面优化说明
 
 ## 🛠️ 技术栈
 
@@ -53,7 +57,7 @@ npm run build:prod:all
 
 ```
 ├── client/           # React前端应用
-├── docs/            # 项目文档
+├── docs/            # 项目文档和测试文件
 ├── handlers/        # IPC处理器
 ├── utils/           # 工具类
 ├── build.js         # 自动化构建脚本
