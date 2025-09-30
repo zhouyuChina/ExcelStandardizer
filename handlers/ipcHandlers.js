@@ -7,7 +7,7 @@ const {
   standardizeExcelData, 
   analyzeFileComplexity, 
   diagnoseExcelFile, 
-  readExcelFile, 
+  readFile,
   writeExcelFile 
 } = require('../utils/excelProcessor');
 const { getCountryName } = require('../utils/fieldProcessor');
@@ -45,9 +45,9 @@ function registerFileHandlers() {
   ipcMain.handle('select-excel-file', async (event) => {
     try {
       const result = await dialog.showOpenDialog({
-        title: '选择Excel文件',
+        title: '选择Excel或CSV文件',
         filters: [
-          { name: 'Excel文件', extensions: APP_CONFIG.SUPPORTED_EXTENSIONS },
+          { name: 'Excel和CSV文件', extensions: APP_CONFIG.SUPPORTED_EXTENSIONS },
           { name: '所有文件', extensions: ['*'] }
         ],
         properties: ['openFile']
@@ -120,7 +120,7 @@ function registerExcelHandlers() {
       // 读取Excel文件
       let workbook;
       try {
-        workbook = readExcelFile(filePath);
+        workbook = readFile(filePath);
       } catch (readError) {
         throw new Error(`文件读取失败: ${readError.message}`);
       }

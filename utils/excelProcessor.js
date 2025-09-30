@@ -564,6 +564,53 @@ function readExcelFile(filePath) {
 }
 
 /**
+ * 读取CSV文件并转换为Excel工作簿格式
+ * @param {string} filePath CSV文件路径
+ * @returns {Object} Excel工作簿对象
+ */
+function readCSVFile(filePath) {
+  try {
+    // 使用XLSX库直接读取CSV文件
+    const workbook = XLSX.readFile(filePath, { type: 'string' });
+    
+    // 如果读取成功但没有工作表，创建一个默认工作表
+    if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+      throw new Error('CSV文件为空或无法解析');
+    }
+    
+    // 重命名工作表为更友好的名称
+    const firstSheetName = workbook.SheetNames[0];
+    const worksheet = workbook.Sheets[firstSheetName];
+    
+    // 创建新的工作簿，将CSV数据作为名为"CSV Data"的工作表
+    const newWorkbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(newWorkbook, worksheet, 'CSV Data');
+    
+    return newWorkbook;
+  } catch (error) {
+    throw new Error(`读取CSV文件失败: ${error.message}`);
+  }
+}
+
+/**
+ * 读取文件（支持Excel和CSV格式）
+ * @param {string} filePath 文件路径
+ * @returns {Object} Excel工作簿对象
+ */
+function readFile(filePath) {
+  const path = require('path');
+  const ext = path.extname(filePath).toLowerCase();
+  
+  if (ext === '.csv') {
+    return readCSVFile(filePath);
+  } else if (ext === '.xlsx' || ext === '.xls') {
+    return readExcelFile(filePath);
+  } else {
+    throw new Error(`不支持的文件格式: ${ext}`);
+  }
+}
+
+/**
  * 写入Excel文件
  * @param {Object} workbook Excel工作簿对象
  * @param {string} filePath 输出文件路径
@@ -582,5 +629,7 @@ module.exports = {
   analyzeFileComplexity,
   diagnoseExcelFile,
   readExcelFile,
+  readCSVFile,
+  readFile,
   writeExcelFile
 };

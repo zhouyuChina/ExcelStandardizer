@@ -76,7 +76,7 @@ export default function HomePage() {
   const steps = [
     { title: '选择国家', description: '选择对应的国家标准' },
     { title: '输入姓名', description: '输入处理人员姓名' },
-    { title: '上传文件', description: '选择Excel文件' },
+    { title: '上传文件', description: '选择Excel或CSV文件' },
     { title: '导出文件', description: '生成标准化文件' },
   ];
 
@@ -155,7 +155,7 @@ export default function HomePage() {
       return;
     }
     if (!selectedFile) {
-      setMessage('请先上传Excel文件');
+      setMessage('请先上传Excel或CSV文件');
       return;
     }
 
@@ -290,7 +290,7 @@ export default function HomePage() {
                 <div className="flex items-center justify-center w-8 h-8 bg-blue-100 text-blue-600 rounded-full text-sm font-bold mr-3">
                   3
                 </div>
-                <h3 className="text-lg font-semibold text-gray-900">上传Excel文件</h3>
+                <h3 className="text-lg font-semibold text-gray-900">上传Excel或CSV文件</h3>
               </div>
               <div className="space-y-4">
                 <Button
@@ -305,7 +305,7 @@ export default function HomePage() {
                   }
                   style={{ marginLeft: '0' }}
                 >
-                  选择Excel文件
+                  选择Excel或CSV文件
                 </Button>
                 
                 {/* 固定高度的文件状态显示区域，避免页面抖动 */}
@@ -370,11 +370,11 @@ export default function HomePage() {
                           <div className="grid grid-cols-2 gap-2">
                             <div>
                               <span className="font-medium text-gray-600">文件大小:</span>
-                              <span className="ml-1 text-gray-800">{diagnosisData.diagnosis.fileInfo.sizeInMB} MB</span>
+                              <span className="ml-1 text-gray-800">{diagnosisData.fileInfo.sizeInMB} MB</span>
                             </div>
                             <div>
                               <span className="font-medium text-gray-600">工作表数:</span>
-                              <span className="ml-1 text-gray-800">{diagnosisData.diagnosis.workbook.sheetCount} 个</span>
+                              <span className="ml-1 text-gray-800">{diagnosisData.workbook.sheetCount} 个</span>
                             </div>
                             <div>
                               <span className="font-medium text-gray-600">数据行数:</span>
@@ -392,11 +392,11 @@ export default function HomePage() {
                         </div>
                         
                         {/* 工作表详情 */}
-                        {diagnosisData.diagnosis.sheets.length > 0 && (
+                        {diagnosisData.sheets.length > 0 && (
                           <div>
                             <p className="text-xs font-medium text-gray-600 mb-2">工作表详情:</p>
                             <div className="space-y-2 max-h-32 overflow-y-auto">
-                              {diagnosisData.diagnosis.sheets.map((sheet, index) => (
+                              {diagnosisData.sheets.map((sheet, index) => (
                                 <div key={index} className="text-xs p-2 bg-white rounded border">
                                   <div className="flex items-center justify-between">
                                     <span className="font-medium text-gray-800">{sheet.name}</span>
@@ -570,7 +570,7 @@ export default function HomePage() {
                 <li className="flex items-start">
                   <span className="inline-flex items-center justify-center w-6 h-6 bg-blue-100 text-blue-600 rounded-full text-xs font-bold mr-3 mt-0.5">3</span>
                   <div className="mt-1">
-                    <strong className="text-gray-900">上传Excel文件</strong>
+                    <strong className="text-gray-900">上传Excel或CSV文件</strong>
                   </div>
                 </li>
                 <li className="flex items-start">
@@ -595,6 +595,10 @@ export default function HomePage() {
                 <div className="flex items-center">
                   <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
                   <span>Excel 97-2003 (.xls)</span>
+                </div>
+                <div className="flex items-center">
+                  <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                  <span>CSV文件 (.csv)</span>
                 </div>
                 <div className="flex items-center">
                   <div className="w-2 h-2 bg-blue-500 rounded-full mr-2"></div>

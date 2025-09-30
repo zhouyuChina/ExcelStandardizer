@@ -121,7 +121,7 @@ function findMatchingColumn(targetColumn, headers) {
   
   // 定义列名映射规则
   const columnMappings = {
-    '英文全名': ['英文全名', '英文姓名', 'English Name', 'Full Name', 'Name', 'english name', 'full name', 'name', 'First Name', 'Last Name', 'FirstName', 'LastName'],
+    '英文全名': ['英文全名', '英文姓名', 'English Name', 'Full Name', 'Name', 'english name', 'full name', 'name', 'First Name', 'Last Name', 'FirstName', 'LastName', '姓名'],
     '中文全名': ['中文全名', '中文姓名', '姓名', '中文名', 'Chinese Name', 'chinese name', '姓+名'],
     '名字字數': ['名字字數', '名字字数', '字数', '字數', 'Name Length', 'name length', 'Character Count', 'character count'],
     '是否为本地人': ['是否为本地人', '是否為本地人', '本地人', '是否本地', 'Local', 'local', 'Is Local', 'is local'],
@@ -382,7 +382,7 @@ function processEnglishName(value, row, originalHeaders, columnMapping) {
  */
 function processChineseName(value, row, originalHeaders, columnMapping) {
   
-  // 正确的做法：直接从原始的FirstName和LastName列获取数据
+  // 方案1：优先从FirstName和LastName获取数据
   let firstName = '';
   let lastName = '';
   
@@ -408,30 +408,39 @@ function processChineseName(value, row, originalHeaders, columnMapping) {
     lastName = String(row[lastNameIndex]).trim();
   }
   
-  if (!firstName && !lastName) {
-    return '';
+  // 如果找到了firstName或lastName，使用原来的逻辑
+  if (firstName || lastName) {
+    return processNameFromFirstLastName(firstName, lastName);
   }
   
-  // 方案1：尝试完整拼音转换（firstName + lastName）
+  // 方案2：当FirstName和LastName不存在时，查找其他可能包含拼音的列
+  const result = searchForPinyinInOtherColumns(row, originalHeaders);
+  if (result) {
+    return result;
+  }
+  
+  return '';
+}
+
+/**
+ * 从FirstName和LastName处理中文名
+ * @param {string} firstName 名字
+ * @param {string} lastName 姓氏
+ * @returns {string} 中文全名
+ */
+function processNameFromFirstLastName(firstName, lastName) {
+  // 尝试完整拼音转换（lastName + firstName，按中文习惯：姓+名）
   if (firstName && lastName) {
-    const fullName = `${firstName} ${lastName}`;
+    const fullName = `${lastName} ${firstName}`; // 姓+名的顺序
     const fullChineseName = convertPinyinToTraditionalChinese(fullName);
     if (fullChineseName) {
       return fullChineseName;
     }
   }
   
-  // 方案2：尝试单独转换并组合
+  // 尝试单独转换并组合
   let chineseFirstName = '';
   let chineseLastName = '';
-  
-  // 转换FirstName（作为名字）
-  if (firstName) {
-    const firstNameOptions = convertPinyinToChinese(firstName, false); // false表示不是姓氏
-    if (firstNameOptions && firstNameOptions.length > 0) {
-      chineseFirstName = firstNameOptions[0];
-    }
-  }
   
   // 转换LastName（作为姓氏）  
   if (lastName) {
@@ -441,19 +450,27 @@ function processChineseName(value, row, originalHeaders, columnMapping) {
     }
   }
   
+  // 转换FirstName（作为名字）
+  if (firstName) {
+    const firstNameOptions = convertPinyinToChinese(firstName, false); // false表示不是姓氏
+    if (firstNameOptions && firstNameOptions.length > 0) {
+      chineseFirstName = firstNameOptions[0];
+    }
+  }
+  
   // 组合完整中文名（姓+名）
   if (chineseLastName && chineseFirstName) {
     const completeName = chineseLastName + chineseFirstName;
     return completeName;
   }
   
-  // 方案3：混合名字（中文姓氏+英文名字）
+  // 混合名字（中文姓氏+英文名字）
   const mixedChineseName = extractSurnameFromMixedName(firstName, lastName);
   if (mixedChineseName) {
     return mixedChineseName;
   }
   
-  // 方案4：部分转换结果
+  // 部分转换结果
   if (chineseLastName) {
     return chineseLastName;
   }
@@ -465,14 +482,150 @@ function processChineseName(value, row, originalHeaders, columnMapping) {
 }
 
 /**
+ * 在其他列中搜索可能包含拼音的数据
+ * @param {Array} row 行数据
+ * @param {Array} originalHeaders 原始表头
+ * @returns {string} 转换后的中文全名
+ */
+function searchForPinyinInOtherColumns(row, originalHeaders) {
+  // 使用现有的列映射规则来查找可能包含姓名拼音的列
+  const nameRelatedMappings = [
+    '英文全名',  // 包含: 'English Name', 'Full Name', 'Name', 'english name' 等
+    '中文全名',  // 包含: '中文姓名', '姓名', '中文名', 'Chinese Name' 等
+  ];
+  
+  // 按优先级查找包含拼音的列
+  for (const mappingKey of nameRelatedMappings) {
+    const columnIndex = findMatchingColumn(mappingKey, originalHeaders);
+    
+    if (columnIndex !== -1 && row[columnIndex]) {
+      const cellValue = String(row[columnIndex]).trim();
+      
+      if (cellValue) {
+        // 尝试将该列的内容作为拼音转换
+        const chineseResult = attemptPinyinConversion(cellValue);
+        if (chineseResult) {
+          return chineseResult;
+        }
+      }
+    }
+  }
+  
+  // 如果按映射规则没找到，尝试检查所有列的内容
+  return searchAllColumnsForPinyin(row, originalHeaders);
+}
+
+/**
+ * 尝试将文本作为拼音进行转换
+ * @param {string} text 待转换的文本
+ * @returns {string|null} 转换结果或null
+ */
+function attemptPinyinConversion(text) {
+  if (!text || typeof text !== 'string') return null;
+  
+  const cleanText = text.trim();
+  
+  // 方案1：尝试作为完整拼音转换
+  const fullResult = convertPinyinToTraditionalChinese(cleanText);
+  if (fullResult) {
+    return fullResult;
+  }
+  
+  // 方案2：尝试分词处理（用空格、逗号、分号等分隔）
+  const separators = [' ', ',', ';', '，', '；', '-', '_'];
+  for (const separator of separators) {
+    if (cleanText.includes(separator)) {
+      const parts = cleanText.split(separator).filter(part => part.trim());
+      
+      if (parts.length >= 2) {
+        // 假设第一个是姓，其余是名
+        const surname = parts[0].trim();
+        const givenNames = parts.slice(1).join(' ').trim();
+        
+        const fullName = `${surname} ${givenNames}`;
+        const result = convertPinyinToTraditionalChinese(fullName);
+        if (result) {
+          return result;
+        }
+      }
+    }
+  }
+  
+  // 方案3：尝试提取姓氏（对于单个词的情况）
+  const mixedResult = extractSurnameFromMixedName(cleanText, '');
+  if (mixedResult) {
+    return mixedResult;
+  }
+  
+  return null;
+}
+
+/**
+ * 搜索所有列寻找可能的拼音内容
+ * @param {Array} row 行数据
+ * @param {Array} originalHeaders 原始表头
+ * @returns {string|null} 转换结果或null
+ */
+function searchAllColumnsForPinyin(row, originalHeaders) {
+  // 跳过明显不是姓名的列
+  const skipColumns = [
+    'phone', 'mobile', 'tel', 'email', 'address', 'city', 'state', 'zip', 'postal',
+    'age', 'birth', 'date', 'id', 'passport', 'number', 'code', 'amount', 'price',
+    '电话', '手机', '邮箱', '地址', '城市', '年龄', '生日', '日期', '号码', '金额',
+    'country', 'nationality', 'gender', 'sex', 'occupation', 'job', 'work',
+    '国家', '国籍', '性别', '职业', '工作'
+  ];
+  
+  for (let i = 0; i < originalHeaders.length; i++) {
+    const header = originalHeaders[i];
+    const cellValue = row[i];
+    
+    // 跳过空值
+    if (!cellValue) continue;
+    
+    // 跳过明显不是姓名的列
+    if (header && typeof header === 'string') {
+      const headerLower = header.toLowerCase().trim();
+      const shouldSkip = skipColumns.some(skipWord => 
+        headerLower.includes(skipWord.toLowerCase())
+      );
+      if (shouldSkip) continue;
+    }
+    
+    // 跳过数字类型的数据
+    if (typeof cellValue === 'number') continue;
+    
+    const textValue = String(cellValue).trim();
+    
+    // 跳过纯数字、邮箱、包含@符号等明显不是姓名的内容
+    if (!textValue || 
+        /^\d+$/.test(textValue) ||  // 纯数字
+        /@/.test(textValue) ||       // 邮箱
+        /^[\d\-\+\(\)\s]+$/.test(textValue) || // 电话号码格式
+        textValue.length < 2 ||      // 太短
+        textValue.length > 50) {     // 太长
+      continue;
+    }
+    
+    // 尝试转换这个值
+    const result = attemptPinyinConversion(textValue);
+    if (result) {
+      return result;
+    }
+  }
+  
+  return null;
+}
+
+/**
  * 计算中文名字字数
- * @param {string} value 原始值
+ * @param {string} _value 原始值（未使用）
  * @param {Array} row 行数据
  * @param {Array} originalHeaders 原始表头
  * @param {Object} columnMapping 列映射
  * @returns {number|string} 中文字符数，没有中文则返回空字符串
  */
-function calculateChineseCharCount(value, row, originalHeaders, columnMapping) {
+function calculateChineseCharCount(_value, row, originalHeaders, columnMapping) {
   // 直接调用processChineseName获取中文全名
   const chineseNameResult = processChineseName('', row, originalHeaders, columnMapping);
   
@@ -491,13 +644,13 @@ function calculateChineseCharCount(value, row, originalHeaders, columnMapping) {
 
 /**
  * 判断是否为本地人（有中文则显示"否"，无中文显示"是"）
- * @param {string} value 原始值
+ * @param {string} _value 原始值（未使用）
  * @param {Array} row 行数据
  * @param {Array} originalHeaders 原始表头
  * @param {Object} columnMapping 列映射
  * @returns {string} '是' 或 '否'
  */
-function determineLocalStatus(value, row, originalHeaders, columnMapping) {
+function determineLocalStatus(_value, row, originalHeaders, columnMapping) {
   // 直接调用processChineseName获取中文全名
   const chineseNameResult = processChineseName('', row, originalHeaders, columnMapping);
   

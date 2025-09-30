@@ -199,7 +199,7 @@ function getAppConfig() {
     BATCH_SIZE: 1000,
     
     // 支持的文件扩展名
-    SUPPORTED_EXTENSIONS: ['xlsx', 'xls'],
+    SUPPORTED_EXTENSIONS: ['xlsx', 'xls', 'csv'],
     
     // 支持的国家
     SUPPORTED_COUNTRIES: {
@@ -250,7 +250,7 @@ const APP_CONFIG = {
   BATCH_SIZE: 1000,
   
   // 支持的文件扩展名
-  SUPPORTED_EXTENSIONS: ['xlsx', 'xls'],
+  SUPPORTED_EXTENSIONS: ['xlsx', 'xls', 'csv'],
   
   // 支持的国家
   SUPPORTED_COUNTRIES: {
