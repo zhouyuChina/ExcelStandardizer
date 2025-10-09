@@ -1,7 +1,12 @@
 // 数据字段处理工具类
 // 负责处理Excel中各种字段的标准化和转换
 
-const { convertPinyinToTraditionalChinese, convertPinyinToChinese, extractSurnameFromMixedName } = require('./pinyinConverter');
+const {
+  convertPinyinToTraditionalChinese,
+  convertPinyinToChinese,
+  extractSurnameFromMixedName
+} = require('./pinyinConverter');
+const { convertEnglishNameToChinese } = require('./englishNameConverter');
 const { parsePhoneNumber, isValidPhoneNumber, getCountries, getCountryCallingCode } = require('libphonenumber-js');
 
 /**
@@ -303,11 +308,19 @@ function processEnglishName(value, row, originalHeaders, columnMapping) {
     // 检查是否为拼音并转换为繁体字
     const traditionalChinese = convertPinyinToTraditionalChinese(fullName);
     if (traditionalChinese) {
-      // 存储识别结果
       if (row._pinyinDetected) {
         row._pinyinDetected[fullName] = traditionalChinese;
       } else {
         row._pinyinDetected = { [fullName]: traditionalChinese };
+      }
+    }
+
+    const englishTransliterated = convertEnglishNameToChinese(fullName);
+    if (englishTransliterated) {
+      if (row._englishDetected) {
+        row._englishDetected[fullName] = englishTransliterated;
+      } else {
+        row._englishDetected = { [fullName]: englishTransliterated };
       }
     }
     return fullName;
@@ -355,11 +368,19 @@ function processEnglishName(value, row, originalHeaders, columnMapping) {
     // 检查组合后的姓名是否为拼音
     const traditionalChinese = convertPinyinToTraditionalChinese(fullName);
     if (traditionalChinese) {
-      // 存储识别结果
       if (row._pinyinDetected) {
         row._pinyinDetected[fullName] = traditionalChinese;
       } else {
         row._pinyinDetected = { [fullName]: traditionalChinese };
+      }
+    }
+
+    const englishTransliterated = convertEnglishNameToChinese(fullName);
+    if (englishTransliterated) {
+      if (row._englishDetected) {
+        row._englishDetected[fullName] = englishTransliterated;
+      } else {
+        row._englishDetected = { [fullName]: englishTransliterated };
       }
     }
     return fullName;
@@ -429,12 +450,17 @@ function processChineseName(value, row, originalHeaders, columnMapping) {
  * @returns {string} 中文全名
  */
 function processNameFromFirstLastName(firstName, lastName) {
-  // 尝试完整拼音转换（lastName + firstName，按中文习惯：姓+名）
+  // 尝试完整转换（lastName + firstName，按中文习惯：姓+名）
   if (firstName && lastName) {
-    const fullName = `${lastName} ${firstName}`; // 姓+名的顺序
+    const fullName = `${lastName} ${firstName}`;
     const fullChineseName = convertPinyinToTraditionalChinese(fullName);
     if (fullChineseName) {
       return fullChineseName;
+    }
+
+    const englishCombined = convertEnglishNameToChinese(fullName);
+    if (englishCombined) {
+      return englishCombined;
     }
   }
   
@@ -442,19 +468,29 @@ function processNameFromFirstLastName(firstName, lastName) {
   let chineseFirstName = '';
   let chineseLastName = '';
   
-  // 转换LastName（作为姓氏）  
+  // 转换LastName（作为姓氏）
   if (lastName) {
-    const lastNameOptions = convertPinyinToChinese(lastName, true); // true表示是姓氏
+    const lastNameOptions = convertPinyinToChinese(lastName, true);
     if (lastNameOptions && lastNameOptions.length > 0) {
       chineseLastName = lastNameOptions[0];
+    } else {
+      const englishLast = convertEnglishNameToChinese(lastName);
+      if (englishLast) {
+        chineseLastName = englishLast.replace(/·/g, '');
+      }
     }
   }
   
   // 转换FirstName（作为名字）
   if (firstName) {
-    const firstNameOptions = convertPinyinToChinese(firstName, false); // false表示不是姓氏
+    const firstNameOptions = convertPinyinToChinese(firstName, false);
     if (firstNameOptions && firstNameOptions.length > 0) {
       chineseFirstName = firstNameOptions[0];
+    } else {
+      const englishFirst = convertEnglishNameToChinese(firstName);
+      if (englishFirst) {
+        chineseFirstName = englishFirst.replace(/·/g, '');
+      }
     }
   }
   
@@ -530,6 +566,11 @@ function attemptPinyinConversion(text) {
   if (fullResult) {
     return fullResult;
   }
+
+  const englishResult = convertEnglishNameToChinese(cleanText);
+  if (englishResult) {
+    return englishResult;
+  }
   
   // 方案2：尝试分词处理（用空格、逗号、分号等分隔）
   const separators = [' ', ',', ';', '，', '；', '-', '_'];
@@ -546,6 +587,11 @@ function attemptPinyinConversion(text) {
         const result = convertPinyinToTraditionalChinese(fullName);
         if (result) {
           return result;
+        }
+
+        const englishCombined = convertEnglishNameToChinese(fullName);
+        if (englishCombined) {
+          return englishCombined;
         }
       }
     }

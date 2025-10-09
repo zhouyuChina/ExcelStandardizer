@@ -131,6 +131,26 @@ const COMMON_GIVEN_NAME_CHARS = [
   '彬', '斌', '賓', '濱', '冰', '兵', '丙', '炳', '秉', '柄'
 ];
 
+const PINYIN_INITIALS = [
+  'zh', 'ch', 'sh',
+  'b', 'p', 'm', 'f',
+  'd', 't', 'n', 'l',
+  'g', 'k', 'h',
+  'j', 'q', 'x',
+  'r', 'z', 'c', 's',
+  'y', 'w'
+];
+
+const PINYIN_FINALS = new Set([
+  'a', 'o', 'e', 'i', 'u', 'v',
+  'ai', 'ei', 'ao', 'ou',
+  'an', 'en', 'ang', 'eng', 'ong',
+  'er',
+  'ia', 'iao', 'ie', 'iu', 'ian', 'in', 'iang', 'ing', 'iong',
+  'ua', 'uo', 'uai', 'ui', 'uan', 'un', 'uang',
+  've', 'van', 'vn', 'ue', 'uen'
+]);
+
 /**
  * 使用 pinyin-pro 库检查字符串是否为拼音格式
  * @param {string} text 待检查的文本
@@ -138,25 +158,45 @@ const COMMON_GIVEN_NAME_CHARS = [
  */
 function isPinyin(text) {
   if (!text || typeof text !== 'string') return false;
-  
-  // 去掉空格和标点符号，转为小写
-  const cleaned = text.toLowerCase().replace(/[\s\-\.]/g, '');
-  
-  // 拼音只包含英文字母
-  const pinyinRegex = /^[a-z]+$/;
-  if (!pinyinRegex.test(cleaned)) return false;
-  
-  // 检查是否包含中文字符（如果包含则不是拼音）
-  const chineseRegex = /[\u4e00-\u9fff]/;
-  if (chineseRegex.test(text)) return false;
-  
-  // 检查是否包含数字（拼音不应该包含数字）
-  const numberRegex = /\d/;
-  if (numberRegex.test(text)) return false;
-  
-  // 检查长度（太短或太长都不太可能是拼音名字）
-  if (cleaned.length < 2 || cleaned.length > 20) return false;
-  
+
+  const containsInvalidChars = /[^a-zA-Z\s·\-]/.test(text);
+  if (containsInvalidChars) return false;
+
+  const parts = text
+    .trim()
+    .toLowerCase()
+    .split(/[\s·\-]+/)
+    .filter(Boolean);
+
+  if (parts.length === 0) return false;
+
+  for (const part of parts) {
+    if (!/^[a-z]+$/.test(part)) {
+      return false;
+    }
+
+    if (part === 'er') {
+      continue;
+    }
+
+    let matchedInitial = '';
+    for (const initial of PINYIN_INITIALS) {
+      if (part.startsWith(initial) && initial.length > matchedInitial.length) {
+        matchedInitial = initial;
+      }
+    }
+
+    let final = part.slice(matchedInitial.length);
+
+    if (final.endsWith('r') && PINYIN_FINALS.has(final.slice(0, -1))) {
+      final = final.slice(0, -1);
+    }
+
+    if (!PINYIN_FINALS.has(final)) {
+      return false;
+    }
+  }
+
   return true;
 }
 
@@ -201,49 +241,55 @@ function convertPinyinToChinese(pinyinSyllable, isSurname = false) {
 }
 
 /**
- * 使用 pinyin-pro 增强的拼音转繁体中文功能
- * @param {string} englishName 英文名字（拼音格式）
- * @returns {string|null} 转换后的繁体中文名字，如果无法转换则返回null
+ * 将有效的拼音姓名转换为繁体中文
+ * @param {string} pinyinName 拼音姓名
+ * @returns {string|null} 转换结果
  */
-function convertPinyinToTraditionalChinese(englishName) {
-  if (!englishName || !isPinyin(englishName)) return null;
-  
-  // 解析姓名
-  const parts = englishName.toLowerCase().trim().split(/\s+/);
+function convertPurePinyinToTraditionalChinese(pinyinName) {
+  const parts = pinyinName.toLowerCase().trim().split(/\s+/);
   if (parts.length < 2) {
     return null;
   }
-  
-  const surname = parts[0]; // 姓
-  const givenNameParts = parts.slice(1); // 名的各部分
-  
-  // 转换姓氏
+
+  const surname = parts[0];
+  const givenNameParts = parts.slice(1);
+
   const surnameOptions = convertPinyinToChinese(surname, true);
   if (surnameOptions.length === 0) {
     return null;
   }
-  
-  const traditionalSurname = surnameOptions[0]; // 取第一个候选
-  
-  // 转换名字
+
+  const traditionalSurname = surnameOptions[0];
+
   let traditionalGivenName = '';
-  
+
   for (const namePart of givenNameParts) {
     const nameOptions = convertPinyinToChinese(namePart, false);
     if (nameOptions.length === 0) {
       return null;
     }
-    
-    const selectedName = nameOptions[0]; // 取第一个候选
-    traditionalGivenName += selectedName;
+
+    traditionalGivenName += nameOptions[0];
   }
-  
+
   if (traditionalGivenName) {
-    const result = traditionalSurname + traditionalGivenName;
-    return result;
+    return traditionalSurname + traditionalGivenName;
   }
-  
+
   return null;
+}
+
+/**
+ * 将输入的拼音姓名转换为繁体中文
+ * @param {string} pinyinName 拼音姓名
+ * @returns {string|null} 转换结果
+ */
+function convertPinyinToTraditionalChinese(pinyinName) {
+  if (!pinyinName || !isPinyin(pinyinName)) {
+    return null;
+  }
+
+  return convertPurePinyinToTraditionalChinese(pinyinName);
 }
 
 /**
