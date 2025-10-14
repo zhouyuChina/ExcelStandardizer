@@ -223,7 +223,11 @@ function getAppConfig() {
       SAVING: 'saving',
       COMPLETE: 'complete',
       ERROR: 'error',
-      CANCELLED: 'cancelled'
+      CANCELLED: 'cancelled',
+      SPLIT_START: 'split-start',
+      SPLIT_PROGRESS: 'split-progress',
+      SPLIT_COMPLETE: 'split-complete',
+      SPLIT_ERROR: 'split-error'
     }
   };
 
@@ -274,7 +278,11 @@ const APP_CONFIG = {
     SAVING: 'saving',
     COMPLETE: 'complete',
     ERROR: 'error',
-    CANCELLED: 'cancelled'
+    CANCELLED: 'cancelled',
+    SPLIT_START: 'split-start',
+    SPLIT_PROGRESS: 'split-progress',
+    SPLIT_COMPLETE: 'split-complete',
+    SPLIT_ERROR: 'split-error'
   }
 };
 

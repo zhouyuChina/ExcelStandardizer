@@ -24,6 +24,12 @@ export default function HomePage() {
   const [diagnosisData, setDiagnosisData] = useState(null);
   const [diagnosing, setDiagnosing] = useState(false);
 
+  // 新增状态：拆分相关
+  const [splitting, setSplitting] = useState(false);
+  const [splitProgress, setSplitProgress] = useState(0);
+  const [splitMessage, setSplitMessage] = useState('');
+  const [showSplitProgress, setShowSplitProgress] = useState(false);
+
   // 国家列表（包含国际区号）
   const countries = [
     { value: 'US', label: '美国', code: '+1' },
@@ -41,11 +47,11 @@ export default function HomePage() {
     window.electronAPI.onExportProgress((progressData) => {
       setProgress(progressData.progress || 0);
       setProgressMessage(progressData.message || '');
-      
+
       if (progressData.type === 'analysis' && progressData.analysis) {
         setFileAnalysis(progressData.analysis);
       }
-      
+
       if (progressData.type === 'complete') {
         setTimeout(() => {
           setProcessing(false);
@@ -54,7 +60,7 @@ export default function HomePage() {
           setShowProgressDetails(false);
         }, 2000);
       }
-      
+
       if (progressData.type === 'error') {
         setProcessing(false);
         setProgress(0);
@@ -62,10 +68,34 @@ export default function HomePage() {
         setShowProgressDetails(false);
       }
     });
-    
+
+    // 设置拆分进度监听
+    window.electronAPI.onSplitProgress((progressData) => {
+      setSplitProgress(progressData.progress || 0);
+      setSplitMessage(progressData.message || '');
+
+      if (progressData.type === 'split-complete') {
+        setTimeout(() => {
+          setSplitting(false);
+          setSplitProgress(0);
+          setSplitMessage('');
+          setShowSplitProgress(false);
+          setMessage(`文件拆分完成！生成了 ${progressData.result?.sheets?.[0]?.totalChunks || 0} 个文件`);
+        }, 2000);
+      }
+
+      if (progressData.type === 'split-error') {
+        setSplitting(false);
+        setSplitProgress(0);
+        setSplitMessage('');
+        setShowSplitProgress(false);
+      }
+    });
+
     // 组件卸载时清理监听
     return () => {
       window.electronAPI.removeExportProgressListeners();
+      window.electronAPI.removeSplitProgressListeners();
     };
   }, []);
   const getCurrentCountryInfo = () => {
@@ -115,19 +145,19 @@ export default function HomePage() {
       setMessage('请先选择Excel文件');
       return;
     }
-    
+
     setDiagnosing(true);
     setMessage('');
-    
+
     try {
       const result = await window.electronAPI.diagnoseExcelFile({
         filePath: selectedFile
       });
-      
+
       if (result.success) {
         setDiagnosisData(result);
         setShowDiagnosis(true);
-        
+
         if (!result.hasData) {
           setMessage('警告：文件中没有检测到有效数据，请检查文件内容');
         } else {
@@ -142,6 +172,45 @@ export default function HomePage() {
       setMessage('诊断出错：' + error.message);
     } finally {
       setDiagnosing(false);
+    }
+  };
+
+  // 新增：拆分Excel文件
+  const handleSplitFile = async () => {
+    if (!selectedFile) {
+      setMessage('请先选择Excel文件');
+      return;
+    }
+
+    setSplitting(true);
+    setSplitProgress(0);
+    setSplitMessage('准备拆分...');
+    setShowSplitProgress(true);
+    setMessage('');
+
+    try {
+      const result = await window.electronAPI.splitExcelFile({
+        filePath: selectedFile,
+        maxRowsPerFile: 50000,
+        includeHeader: true
+      });
+
+      if (result.success) {
+        const totalChunks = result.result?.sheets?.reduce((sum, sheet) => sum + (sheet.totalChunks || 0), 0) || 0;
+        setMessage(`文件拆分成功！生成了 ${totalChunks} 个文件，保存在原文件所在目录`);
+      } else {
+        setMessage(`拆分失败：${result.error}`);
+        setSplitting(false);
+        setSplitProgress(0);
+        setSplitMessage('');
+        setShowSplitProgress(false);
+      }
+    } catch (error) {
+      setMessage('拆分出错：' + error.message);
+      setSplitting(false);
+      setSplitProgress(0);
+      setSplitMessage('');
+      setShowSplitProgress(false);
     }
   };
 
@@ -331,6 +400,14 @@ export default function HomePage() {
                           {diagnosing ? '诊断中...' : '诊断'}
                         </button>
                         <button
+                          onClick={handleSplitFile}
+                          disabled={splitting}
+                          className="flex-shrink-0 px-2 py-1 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded text-xs font-medium transition-colors disabled:opacity-50"
+                          title="拆分大文件"
+                        >
+                          {splitting ? '拆分中...' : '拆分'}
+                        </button>
+                        <button
                           onClick={handleFileRemove}
                           className="flex-shrink-0 p-1 hover:bg-green-100 rounded-full transition-colors"
                           title="清除文件"
@@ -347,7 +424,6 @@ export default function HomePage() {
                     </div>
                   )}
                 </div>
-                
                 {/* 诊断结果显示 */}
                 {showDiagnosis && diagnosisData && (
                   <div className="mt-4 p-4 bg-gray-50 border border-gray-200 rounded-lg">
@@ -441,6 +517,25 @@ export default function HomePage() {
                           </div>
                         )}
                       </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 拆分进度显示 */}
+                {showSplitProgress && (
+                  <div className="mt-4 p-4 bg-purple-50 border border-purple-200 rounded-lg">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm font-medium text-purple-900">拆分进度</span>
+                      <span className="text-sm font-bold text-purple-700">{splitProgress}%</span>
+                    </div>
+                    <div className="w-full bg-purple-200 rounded-full h-2.5 mb-2">
+                      <div
+                        className="bg-purple-600 h-2.5 rounded-full transition-all duration-300 ease-out"
+                        style={{ width: `${splitProgress}%` }}
+                      ></div>
+                    </div>
+                    {splitMessage && (
+                      <p className="text-xs text-purple-800">{splitMessage}</p>
                     )}
                   </div>
                 )}

@@ -217,7 +217,7 @@ async function standardizeExcelData(workbook, country, userName, fileName = '', 
               value = processSpecialFields(standardCol, value, row, originalHeaders, columnMapping, country);
             } else {
               // 对于计算型特殊字段，即使没有匹配的原始列，也要尝试处理
-              if (standardCol === '中文全名' || standardCol === '名字字數' || standardCol === '是否为本地人' || 
+              if (standardCol === '英文全名' || standardCol === '中文全名' || standardCol === '名字字數' || standardCol === '是否为本地人' ||
                   standardCol === '電話' || standardCol === '電話(含國碼)' || standardCol === '前六碼') {
                 value = processSpecialFields(standardCol, '', row, originalHeaders, columnMapping, country);
               }
@@ -361,7 +361,7 @@ async function processBatch(batchRows, standardColumns, originalHeaders, columnM
           value = processSpecialFields(standardCol, value, row, originalHeaders, columnMapping, country);
         } else {
           // 对于计算型特殊字段，即使没有匹配的原始列，也要尝试处理
-          if (standardCol === '中文全名' || standardCol === '名字字數' || standardCol === '是否为本地人' || 
+          if (standardCol === '英文全名' || standardCol === '中文全名' || standardCol === '名字字數' || standardCol === '是否为本地人' ||
               standardCol === '電話' || standardCol === '電話(含國碼)' || standardCol === '前六碼') {
             value = processSpecialFields(standardCol, '', row, originalHeaders, columnMapping, country);
           }

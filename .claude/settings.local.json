@@ -5,7 +5,8 @@
       "Bash(tree -a -I 'node_modules|.git|client/dist' -L 2)",
       "Bash(git commit -m \"docs: 📚 完善项目文档结构整理\n\n📁 文档整理:\n- 将所有技术文档移动到 docs/ 目录\n- 移动测试Excel文件到 docs/ 便于开发测试\n- 恢复项目根目录 README.md 文件\n\n📝 文档完善:\n- 更新 README.md 包含完整的文档索引\n- 添加所有相关文档的链接和说明\n- 完善项目结构说明\n\n🗂️ 目录结构:\n- docs/DEPLOY.md - 部署指南\n- docs/PINYIN_RECOGNITION.md - 拼音识别说明\n- docs/PINYIN_TEST_GUIDE.md - 测试指南\n- docs/DEVTOOLS_OPTIMIZATION.md - 开发优化\n- docs/UI_OPTIMIZATION.md - 界面优化\n- docs/*.xlsx - 测试Excel文件\n\n🤖 Generated with [Claude Code](https://claude.ai/code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\")",
       "Bash(npm uninstall:*)",
-      "Bash(node:*)"
+      "Bash(node:*)",
+      "Bash(npm run dev:*)"
     ],
     "deny": [],
     "ask": []

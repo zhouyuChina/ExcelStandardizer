@@ -10,6 +10,7 @@ const {
   readFile,
   writeExcelFile 
 } = require('../utils/excelProcessor');
+const { splitExcelFile } = require('../utils/excelSplitter');
 const { getCountryName } = require('../utils/fieldProcessor');
 const { APP_CONFIG } = require('../utils/configManager');
 
@@ -82,6 +83,74 @@ function registerFileHandlers() {
         success: false,
         error: `文件诊断失败: ${error.message}`,
         stack: error.stack
+      };
+    }
+  });
+
+  // Excel 文件拆分功能
+  ipcMain.handle('split-excel-file', async (event, payload) => {
+    const { filePath, maxRowsPerFile, outputDir, includeHeader = true } = payload || {};
+    
+    try {
+      if (!filePath) {
+        throw new Error('未提供有效的文件路径');
+      }
+
+      event.sender.send('split-progress', {
+        type: APP_CONFIG.PROGRESS_TYPES.SPLIT_START,
+        message: '开始拆分文件...',
+        progress: 0
+      });
+
+      const splitResult = await splitExcelFile(
+        filePath,
+        {
+          maxRowsPerFile,
+          includeHeader,
+          outputDir
+        },
+        (progressData) => {
+          if (!progressData) return;
+          
+          const { rowsProcessed = 0, totalRows = 0 } = progressData;
+          const progressPercent = totalRows > 0 ? Math.min(100, Math.round((rowsProcessed / totalRows) * 100)) : 0;
+
+          event.sender.send('split-progress', {
+            type: APP_CONFIG.PROGRESS_TYPES.SPLIT_PROGRESS,
+            sheetName: progressData.sheetName,
+            chunkIndex: progressData.chunkIndex,
+            totalChunks: progressData.totalChunks,
+            rowsProcessed,
+            totalRows,
+            progress: progressPercent
+          });
+        }
+      );
+
+      event.sender.send('split-progress', {
+        type: APP_CONFIG.PROGRESS_TYPES.SPLIT_COMPLETE,
+        message: '文件拆分完成',
+        progress: 100,
+        result: splitResult
+      });
+
+      return {
+        success: true,
+        result: splitResult
+      };
+    } catch (error) {
+      console.error('Excel 拆分错误:', error);
+
+      event.sender.send('split-progress', {
+        type: APP_CONFIG.PROGRESS_TYPES.SPLIT_ERROR,
+        message: `拆分失败: ${error.message}`,
+        progress: 0,
+        error: error.message
+      });
+
+      return {
+        success: false,
+        error: error.message
       };
     }
   });
@@ -282,6 +351,7 @@ function removeAllIPCListeners() {
   ipcMain.removeAllListeners('select-excel-file');
   ipcMain.removeAllListeners('diagnose-excel-file');
   ipcMain.removeAllListeners('export-standardized-excel');
+  ipcMain.removeAllListeners('split-excel-file');
 }
 
 /**
@@ -294,7 +364,8 @@ function getRegisteredHandlers() {
     'example-api',
     'select-excel-file',
     'diagnose-excel-file',
-    'export-standardized-excel'
+    'export-standardized-excel',
+    'split-excel-file'
   ];
 }
 

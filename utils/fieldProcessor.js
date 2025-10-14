@@ -4,7 +4,8 @@
 const {
   convertPinyinToTraditionalChinese,
   convertPinyinToChinese,
-  extractSurnameFromMixedName
+  extractSurnameFromMixedName,
+  splitContinuousPinyin
 } = require('./pinyinConverter');
 const { convertEnglishNameToChinese } = require('./englishNameConverter');
 const { parsePhoneNumber, isValidPhoneNumber, getCountries, getCountryCallingCode } = require('libphonenumber-js');
@@ -184,12 +185,14 @@ function findMatchingColumn(targetColumn, headers) {
  */
 function processSpecialFields(columnName, value, row, originalHeaders, columnMapping, countryCode = 'US') {
   try {
-    
+
     switch (columnName) {
       case '英文全名':
         return processEnglishName(value, row, originalHeaders, columnMapping);
-      case '中文全名':
-        return processChineseName(value, row, originalHeaders, columnMapping);
+      case '中文全名': {
+        const result = processChineseName(value, row, originalHeaders, columnMapping);
+        return result;
+      }
       case '名字字數':
         return calculateChineseCharCount(value, row, originalHeaders, columnMapping);
       case '是否为本地人':
@@ -402,25 +405,36 @@ function processEnglishName(value, row, originalHeaders, columnMapping) {
  * @returns {string} 处理后的中文全名
  */
 function processChineseName(value, row, originalHeaders, columnMapping) {
-  
+
   // 方案1：优先从FirstName和LastName获取数据
   let firstName = '';
   let lastName = '';
-  
+
   // 在原始表头中查找FirstName
   const firstNameIndex = originalHeaders.findIndex(h => {
     if (!h || typeof h !== 'string') return false;
     const header = h.toLowerCase().trim();
-    return header === 'firstname' || header === 'first name' || header === 'first';
+    return header === 'firstname' ||
+           header === 'first name' ||
+           header === 'first' ||
+           header === '名字' ||
+           header === '名' ||
+           header === 'name';
   });
-  
-  // 在原始表头中查找LastName  
+
+  // 在原始表头中查找LastName
   const lastNameIndex = originalHeaders.findIndex(h => {
     if (!h || typeof h !== 'string') return false;
     const header = h.toLowerCase().trim();
-    return header === 'lastname' || header === 'last name' || header === 'last';
+    return header === 'lastname' ||
+           header === 'last name' ||
+           header === 'last' ||
+           header === '姓氏' ||
+           header === '姓' ||
+           header === 'surname';
   });
-  
+
+
   // 从原始行数据中获取FirstName和LastName
   if (firstNameIndex !== -1 && row[firstNameIndex]) {
     firstName = String(row[firstNameIndex]).trim();
@@ -428,94 +442,121 @@ function processChineseName(value, row, originalHeaders, columnMapping) {
   if (lastNameIndex !== -1 && row[lastNameIndex]) {
     lastName = String(row[lastNameIndex]).trim();
   }
-  
+
+
   // 如果找到了firstName或lastName，使用原来的逻辑
   if (firstName || lastName) {
-    return processNameFromFirstLastName(firstName, lastName);
+    const result = processNameFromFirstLastName(firstName, lastName);
+    return result;
   }
-  
+
   // 方案2：当FirstName和LastName不存在时，查找其他可能包含拼音的列
   const result = searchForPinyinInOtherColumns(row, originalHeaders);
   if (result) {
     return result;
   }
-  
+
   return '';
 }
 
 /**
  * 从FirstName和LastName处理中文名
- * @param {string} firstName 名字
- * @param {string} lastName 姓氏
+ * @param {string} firstName First Name列的值
+ * @param {string} lastName Last Name列的值
  * @returns {string} 中文全名
  */
 function processNameFromFirstLastName(firstName, lastName) {
-  // 尝试完整转换（lastName + firstName，按中文习惯：姓+名）
-  if (firstName && lastName) {
-    const fullName = `${lastName} ${firstName}`;
-    const fullChineseName = convertPinyinToTraditionalChinese(fullName);
-    if (fullChineseName) {
-      return fullChineseName;
-    }
 
-    const englishCombined = convertEnglishNameToChinese(fullName);
-    if (englishCombined) {
-      return englishCombined;
-    }
+  if (!firstName && !lastName) {
+    return '';
   }
-  
-  // 尝试单独转换并组合
-  let chineseFirstName = '';
-  let chineseLastName = '';
-  
-  // 转换LastName（作为姓氏）
-  if (lastName) {
-    const lastNameOptions = convertPinyinToChinese(lastName, true);
-    if (lastNameOptions && lastNameOptions.length > 0) {
-      chineseLastName = lastNameOptions[0];
-    } else {
-      const englishLast = convertEnglishNameToChinese(lastName);
-      if (englishLast) {
-        chineseLastName = englishLast.replace(/·/g, '');
-      }
-    }
-  }
-  
-  // 转换FirstName（作为名字）
+
+  // 简化逻辑：直接转换两个字段，不管谁是姓谁是名
+  let convertedFirstName = '';
+  let convertedLastName = '';
+
+  // 转换 firstName
   if (firstName) {
-    const firstNameOptions = convertPinyinToChinese(firstName, false);
-    if (firstNameOptions && firstNameOptions.length > 0) {
-      chineseFirstName = firstNameOptions[0];
-    } else {
-      const englishFirst = convertEnglishNameToChinese(firstName);
-      if (englishFirst) {
-        chineseFirstName = englishFirst.replace(/·/g, '');
-      }
-    }
+    convertedFirstName = convertNamePart(firstName, 'firstName');
   }
-  
-  // 组合完整中文名（姓+名）
-  if (chineseLastName && chineseFirstName) {
-    const completeName = chineseLastName + chineseFirstName;
-    return completeName;
+
+  // 转换 lastName
+  if (lastName) {
+    convertedLastName = convertNamePart(lastName, 'lastName');
   }
-  
-  // 混合名字（中文姓氏+英文名字）
-  const mixedChineseName = extractSurnameFromMixedName(firstName, lastName);
-  if (mixedChineseName) {
-    return mixedChineseName;
+
+  // 组合结果：优先使用智能检测的顺序
+  const firstNameIsSurname = firstName && convertPinyinToChinese(firstName.toLowerCase().trim(), true).length > 0;
+  const lastNameIsSurname = lastName && convertPinyinToChinese(lastName.toLowerCase().trim(), true).length > 0;
+
+  let finalName = '';
+
+  if (firstNameIsSurname && !lastNameIsSurname) {
+    // firstName 是姓，lastName 是名 (中式)
+    finalName = convertedFirstName + convertedLastName;
+  } else if (!firstNameIsSurname && lastNameIsSurname) {
+    // lastName 是姓，firstName 是名 (英式)
+    finalName = convertedLastName + convertedFirstName;
+  } else {
+    // 无法判断或两个都是姓，默认按 firstName + lastName 顺序
+    finalName = convertedFirstName + convertedLastName;
   }
-  
-  // 部分转换结果
-  if (chineseLastName) {
-    return chineseLastName;
+
+  if (finalName) {
+    return finalName;
   }
-  if (chineseFirstName) {
-    return chineseFirstName;
-  }
-  
+
   return '';
 }
+
+/**
+ * 转换单个名字部分（firstName 或 lastName）
+ * @param {string} namePart 名字部分
+ * @param {string} fieldName 字段名（用于日志）
+ * @returns {string} 转换后的中文
+ */
+function convertNamePart(namePart, fieldName = 'name') {
+  if (!namePart || !namePart.trim()) {
+    return '';
+  }
+
+  const cleanName = namePart.trim();
+
+  // 1. 先尝试智能拆分连写拼音
+  let parts = cleanName.split(/\s+/);
+
+  if (parts.length === 1 && parts[0].length > 2) {
+    const autoSplit = splitContinuousPinyin(parts[0]);
+    if (autoSplit.length > 1) {
+      parts = autoSplit;
+    }
+  }
+
+  // 2. 逐个转换每个音节
+  let converted = [];
+  for (const part of parts) {
+    // 先尝试作为姓氏转换
+    let options = convertPinyinToChinese(part, true);
+    if (!options || options.length === 0) {
+      // 再尝试作为名字转换
+      options = convertPinyinToChinese(part, false);
+    }
+
+    if (options && options.length > 0) {
+      converted.push(options[0]);
+    } else {
+      // 转换失败，尝试英文音译
+      const english = convertEnglishNameToChinese(part);
+      if (english) {
+        converted.push(english.replace(/·/g, ''));
+      }
+    }
+  }
+
+  const result = converted.join('');
+  return result;
+}
+
 
 /**
  * 在其他列中搜索可能包含拼音的数据

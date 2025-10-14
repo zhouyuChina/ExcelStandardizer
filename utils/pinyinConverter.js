@@ -152,6 +152,76 @@ const PINYIN_FINALS = new Set([
 ]);
 
 /**
+ * 智能拆分连写的拼音（如 "meili" -> ["mei", "li"]）
+ * @param {string} text 连写的拼音
+ * @returns {Array<string>} 拆分后的音节数组
+ */
+function splitContinuousPinyin(text) {
+  if (!text || typeof text !== 'string') return [];
+
+  const cleanText = text.toLowerCase().trim();
+  if (cleanText.length === 0) return [];
+
+  const syllables = [];
+  let i = 0;
+
+  while (i < cleanText.length) {
+    let matched = false;
+
+    // 尝试匹配最长的声母+韵母组合
+    // 从最长可能的音节开始尝试（最长不超过6个字母，如 "zhuang"）
+    for (let len = Math.min(6, cleanText.length - i); len >= 1; len--) {
+      const segment = cleanText.substring(i, i + len);
+
+      // 检查是否是有效的拼音音节
+      if (isPinyinSyllable(segment)) {
+        syllables.push(segment);
+        i += len;
+        matched = true;
+        break;
+      }
+    }
+
+    // 如果没有匹配到有效音节，跳过这个字符
+    if (!matched) {
+      i++;
+    }
+  }
+
+  return syllables;
+}
+
+/**
+ * 检查一个字符串是否是有效的拼音音节
+ * @param {string} syllable 音节
+ * @returns {boolean} 是否有效
+ */
+function isPinyinSyllable(syllable) {
+  if (!syllable || syllable.length === 0) return false;
+
+  // er 是特殊音节
+  if (syllable === 'er') return true;
+
+  // 找出声母
+  let matchedInitial = '';
+  for (const initial of PINYIN_INITIALS) {
+    if (syllable.startsWith(initial) && initial.length > matchedInitial.length) {
+      matchedInitial = initial;
+    }
+  }
+
+  // 提取韵母
+  let final = syllable.slice(matchedInitial.length);
+
+  // 处理儿化音
+  if (final.endsWith('r') && PINYIN_FINALS.has(final.slice(0, -1))) {
+    final = final.slice(0, -1);
+  }
+
+  return PINYIN_FINALS.has(final);
+}
+
+/**
  * 使用 pinyin-pro 库检查字符串是否为拼音格式
  * @param {string} text 待检查的文本
  * @returns {boolean} 是否为拼音格式
@@ -428,5 +498,6 @@ module.exports = {
   convertPinyinToChinese,
   extractSurnameFromMixedName,
   validatePinyinMatch,
-  getPinyinMappingStats
+  getPinyinMappingStats,
+  splitContinuousPinyin
 };
